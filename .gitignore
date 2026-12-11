@@ -5,3 +5,4 @@ __pycache__/
 db.sqlite3
 cabinet.sqlite3
 /staticfiles/
+/.secrets/
