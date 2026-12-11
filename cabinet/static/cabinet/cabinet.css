@@ -824,7 +824,7 @@
     margin: 0 0 1rem;
 }
 
-.machine-ssh-dialog {
+.machine-dialog {
     box-sizing: border-box;
     width: min(28rem, calc(100vw - 2rem));
     padding: 1.25rem;
@@ -834,13 +834,30 @@
     color: var(--ink);
 }
 
-.machine-ssh-dialog::backdrop {
+.machine-dialog::backdrop {
     background: rgb(0 0 0 / 68%);
 }
 
-.machine-ssh-dialog h2 {
+.machine-dialog h2 {
     margin-top: 0;
     font-size: 1.25rem;
+    overflow-wrap: anywhere;
+}
+
+.machine-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+}
+
+.machine-dialog-actions [hidden] {
+    display: none;
+}
+
+.machine-dialog-actions button:disabled {
+    opacity: 0.65;
+    cursor: wait;
 }
 
 .machine-ssh-command {

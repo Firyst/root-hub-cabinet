@@ -27,12 +27,11 @@
         <section class="cabinet-section machine-tools" aria-labelledby="vm-tools-title">
             <h2 id="vm-tools-title">Инструменты</h2>
             <div class="machine-tool-actions">
-                <form class="machine-power-actions" method="post" action="{% url 'cabinet:virtual-machine-power' machine.pk %}">
-                    {% csrf_token %}
-                    <button class="hero-button hero-button-secondary" type="submit" name="action" value="start">Запустить</button>
-                    <button class="hero-button hero-button-secondary" type="submit" name="action" value="stop">Остановить</button>
-                    <button class="hero-button hero-button-secondary" type="submit" name="action" value="reboot">Перезагрузить</button>
-                </form>
+                <div class="machine-power-actions">
+                    <button class="hero-button hero-button-secondary" type="button" data-power-action="start">Запустить</button>
+                    <button class="hero-button hero-button-secondary" type="button" data-power-action="stop">Остановить</button>
+                    <button class="hero-button hero-button-secondary" type="button" data-power-action="reboot">Перезагрузить</button>
+                </div>
                 <a class="hero-button hero-button-primary" href="{% url 'cabinet:virtual-machine-console' machine.pk %}">Открыть консоль</a>
                 <button class="hero-button hero-button-secondary" type="button" data-show-ssh>Показать команду SSH</button>
                 <button class="hero-button hero-button-secondary" type="button" disabled>Запросить изменение конфигурации</button>
@@ -40,7 +39,18 @@
         </section>
     </div>
 
-    <dialog class="machine-ssh-dialog" aria-labelledby="vm-ssh-title" data-ssh-dialog>
+    <dialog class="machine-dialog" aria-labelledby="vm-power-title" data-power-dialog data-vm-name="{{ machine.name }}">
+        <h2 id="vm-power-title" data-power-title>Подтвердить действие</h2>
+        <p data-power-result role="status" hidden></p>
+        <form class="machine-dialog-actions" method="post" action="{% url 'cabinet:virtual-machine-power' machine.pk %}" data-power-form>
+            {% csrf_token %}
+            <input type="hidden" name="action">
+            <button class="hero-button hero-button-secondary" type="button" data-power-close>Отмена</button>
+            <button class="hero-button hero-button-primary" type="submit" data-power-confirm>Подтвердить</button>
+        </form>
+    </dialog>
+
+    <dialog class="machine-dialog" aria-labelledby="vm-ssh-title" data-ssh-dialog>
         <h2 id="vm-ssh-title">Команда SSH</h2>
         {% if ssh_command %}
             <div class="form-field">

@@ -495,3 +495,23 @@ class ProxmoxLiveTests(TestCase):
             [f"/nodes/pve1/qemu/{self.machine.vmid}/status/{action}"
              for action in ("start", "shutdown", "reboot")],
         )
+
+    def test_power_dialog_receives_confirmation_as_json(self):
+        url = reverse("cabinet:virtual-machine-power", args=[self.machine.pk])
+        with patch("cabinet.views.send_power_command") as send:
+            response = self.client.post(url, {"action": "reboot"}, HTTP_ACCEPT="application/json")
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(
+                response.json()["message"], "Proxmox принял команду. Состояние обновится автоматически."
+            )
+            repeat = self.client.post(url, {"action": "reboot"}, HTTP_ACCEPT="application/json")
+            self.assertEqual(repeat.status_code, 409)
+        send.assert_called_once_with(self.machine.vmid, "reboot")
+
+    def test_quota_expiry_is_shown_in_live_information(self):
+        VirtualMachineQuota.objects.create(owner=self.owner, active_until=timezone.now() + timedelta(days=1))
+        response = self.client.get(reverse("cabinet:virtual-machine", args=[self.machine.pk]))
+        html = response.content.decode()
+        first_info = html.split('id="vm-info-title"', 1)[1]
+        self.assertLess(first_info.index("Квота до"), first_info.index("vCPU"))
+        self.assertIn("<time datetime=", first_info)

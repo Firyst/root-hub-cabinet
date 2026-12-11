@@ -44,6 +44,10 @@
     <h2 id="vm-info-title">Информация</h2>
     <dl class="machine-metrics">
         <div>
+            <dt>Квота до</dt>
+            <dd>{% if quota.active_until %}<time datetime="{{ quota.active_until|date:'c' }}">{{ quota.active_until|date:"d.m.Y, H:i T" }}</time>{% else %}—{% endif %}</dd>
+        </div>
+        <div>
             <dt>vCPU</dt>
             <dd>{{ machine.vcpus|default_if_none:"—" }}</dd>
         </div>

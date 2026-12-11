@@ -71,7 +71,8 @@ class VirtualMachineView(CabinetView):
             f"ssh -p 4{machine.vmid}0 user@root-hub.ru" if 100 <= machine.vmid <= 999 else None
         )
         return super().get_context_data(
-            section="virtual-machines", machine=machine, ssh_command=ssh_command, **kwargs
+            section="virtual-machines", machine=machine, ssh_command=ssh_command,
+            quota=getattr(self.request.user, "virtual_machine_quota", None), **kwargs
         )
 
 
@@ -107,6 +108,7 @@ class VirtualMachineLiveView(LoginRequiredMixin, View):
                 "machine": machine,
                 "proxmox_unavailable": not updated,
                 "guest": guest_state(machine) if updated else {},
+                "quota": getattr(request.user, "virtual_machine_quota", None),
             })
 
         updated = refresh_virtual_machines(machines)
@@ -130,15 +132,20 @@ class VirtualMachinePowerView(LoginRequiredMixin, View):
             | Q(power_requested_at__lte=now - timedelta(seconds=10))
         ).update(power_requested_at=now)
         if not reserved:
-            messages.warning(request, "Команда уже отправлена недавно. Проверь статус ВМ.")
+            result = ("Команда уже отправлена недавно. Проверь статус ВМ.", 409, messages.WARNING)
         else:
             try:
                 send_power_command(machine.vmid, action)
             except ProxmoxError:
-                messages.error(request, "Не удалось подтвердить приём команды Proxmox. Проверь статус ВМ.")
+                result = ("Не удалось подтвердить приём команды Proxmox. Проверь статус ВМ.", 502, messages.ERROR)
             else:
                 VirtualMachine.objects.filter(pk=machine.pk, vmid=machine.vmid).update(proxmox_synced_at=None)
-                messages.success(request, "Proxmox принял команду. Состояние обновится автоматически.")
+                result = ("Proxmox принял команду. Состояние обновится автоматически.", 202, messages.SUCCESS)
+
+        message, status, level = result
+        if request.headers.get("Accept") == "application/json":
+            return JsonResponse({"message": message}, status=status)
+        messages.add_message(request, level, message)
         return redirect("cabinet:virtual-machine", pk=machine.pk)
 
 
