@@ -1,19 +1,30 @@
 {% load l10n %}
-{% if machines %}
-    <ul class="machine-grid">
-        {% for machine in machines %}
-            <li>
-                <a class="machine-card" href="{% url 'cabinet:virtual-machine' machine.pk %}"
-                   aria-labelledby="machine-name-{{ machine.pk }} machine-id-{{ machine.pk }}">
-                    <div class="machine-header">
-                        <h2 id="machine-name-{{ machine.pk }}">{{ machine.name }}</h2>
-                        <span class="machine-vmid" id="machine-id-{{ machine.pk }}">ID {{ machine.vmid|unlocalize }}</span>
-                    </div>
-                    {% include "cabinet/virtual_machine_metrics.html" with machine=machine only %}
-                </a>
-            </li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p>К вашему аккаунту пока не привязаны виртуальные машины.</p>
-{% endif %}
+<ul class="machine-grid">
+    <li>
+        {% if creation_block %}
+            <button type="button" class="machine-card machine-create-tile" disabled>
+                <span class="machine-create-plus" aria-hidden="true">+</span>
+                <span class="machine-create-title">Создать ВМ</span>
+                <span class="machine-create-caption">{{ creation_block }}</span>
+            </button>
+        {% else %}
+            <a class="machine-card machine-create-tile" href="{% url 'cabinet:virtual-machine-create' %}">
+                <span class="machine-create-plus" aria-hidden="true">+</span>
+                <span class="machine-create-title">Создать ВМ</span>
+                <span class="machine-create-caption">Выбрать конфигурацию и ОС</span>
+            </a>
+        {% endif %}
+    </li>
+    {% for machine in machines %}
+        <li>
+            <a class="machine-card" href="{% url 'cabinet:virtual-machine' machine.pk %}"
+               aria-labelledby="machine-name-{{ machine.pk }} machine-id-{{ machine.pk }}">
+                <div class="machine-header">
+                    <h2 id="machine-name-{{ machine.pk }}">{{ machine.name }}</h2>
+                    <span class="machine-vmid" id="machine-id-{{ machine.pk }}">ID {{ machine.vmid|unlocalize }}</span>
+                </div>
+                {% include "cabinet/virtual_machine_metrics.html" with machine=machine only %}
+            </a>
+        </li>
+    {% endfor %}
+</ul>

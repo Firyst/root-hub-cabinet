@@ -1,0 +1,52 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Создать ВМ{% endblock %}
+{% block content %}
+    <section class="cabinet-section machine-detail">
+        <h1>Создать ВМ</h1>
+        {% if blocked %}
+            <p>{{ blocked }}</p>
+        {% else %}
+            <p>Заявка зарезервирует ресурсы в квоте.</p>
+            <form class="machine-create-form" method="post">
+                {% csrf_token %}
+                {{ form.non_field_errors }}
+                {% for field in form.hidden_fields %}
+                    {{ field.errors }}
+                    {{ field }}
+                {% endfor %}
+                <div class="machine-spec-fields">
+                    <div class="form-field">
+                        {{ form.vcpus.label_tag }}
+                        {{ form.vcpus }}
+                        {{ form.vcpus.errors }}
+                    </div>
+                    <div class="form-field">
+                        {{ form.ram_gib.label_tag }}
+                        {{ form.ram_gib }}
+                        {{ form.ram_gib.errors }}
+                    </div>
+                    <div class="form-field">
+                        {{ form.disk_gib.label_tag }}
+                        {{ form.disk_gib }}
+                        {{ form.disk_gib.errors }}
+                    </div>
+                </div>
+                <div class="form-field">
+                    {{ form.operating_system.label_tag }}
+                    {{ form.operating_system }}
+                    {{ form.operating_system.errors }}
+                </div>
+                <div class="form-field">
+                    <label for="{{ form.subdomain.id_for_label }}">Субдомен <span>(необязательно)</span></label>
+                    <div class="machine-subdomain">
+                        {{ form.subdomain }}
+                        <span>.root-hub.ru</span>
+                    </div>
+                    {{ form.subdomain.errors }}
+                </div>
+                <button class="hero-button hero-button-primary" type="submit">Отправить заявку</button>
+            </form>
+        {% endif %}
+        <a class="back-link" href="{% url 'cabinet:section' 'virtual-machines' %}">← К списку ВМ</a>
+    </section>
+{% endblock %}

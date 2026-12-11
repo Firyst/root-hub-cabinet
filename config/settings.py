@@ -63,6 +63,8 @@ if os.environ.get("DJANGO_USE_SQLITE") == "1":
     DATABASES["default"] = {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "cabinet.sqlite3",
+        # Reserve the SQLite write lock before checking quota in a transaction.
+        "OPTIONS": {"transaction_mode": "IMMEDIATE"},
     }
 
 AUTH_USER_MODEL = "accounts.User"

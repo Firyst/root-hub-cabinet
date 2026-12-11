@@ -1,9 +1,17 @@
+import uuid
+
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 MIN_VMID = 100
 MAX_VMID = 999_999_999
+MIN_VM_RESOURCES = {
+    "machine_count": 1,
+    "vcpus": 1,
+    "ram_mib": 1024,
+    "disk_mib": 16 * 1024,
+}
 
 
 class VirtualMachine(models.Model):
@@ -95,3 +103,42 @@ class VirtualMachineQuota(models.Model):
     class Meta:
         verbose_name = "квота ВМ"
         verbose_name_plural = "квоты ВМ"
+
+
+class VirtualMachineRequest(models.Model):
+    class OperatingSystem(models.TextChoices):
+        DEBIAN = "debian", "Debian"
+        UBUNTU = "ubuntu", "Ubuntu"
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="virtual_machine_requests",
+        verbose_name="владелец",
+    )
+    submission_id = models.UUIDField(default=uuid.uuid4, editable=False)
+    vcpus = models.PositiveIntegerField(
+        "vCPU", validators=[MinValueValidator(MIN_VM_RESOURCES["vcpus"])]
+    )
+    ram_mib = models.PositiveIntegerField(
+        "ОЗУ, МиБ", validators=[MinValueValidator(MIN_VM_RESOURCES["ram_mib"])]
+    )
+    disk_mib = models.PositiveIntegerField(
+        "Диск, МиБ", validators=[MinValueValidator(MIN_VM_RESOURCES["disk_mib"])]
+    )
+    operating_system = models.CharField("ОС", max_length=12, choices=OperatingSystem.choices)
+    subdomain = models.CharField("субдомен", max_length=63, blank=True, null=True, unique=True)
+    created_at = models.DateTimeField("создана", auto_now_add=True)
+
+    class Meta:
+        ordering = ("-pk",)
+        verbose_name = "заявка на ВМ"
+        verbose_name_plural = "заявки на ВМ"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("owner", "submission_id"), name="cabinet_unique_vm_submission"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Заявка №{self.pk} · {self.get_operating_system_display()}"

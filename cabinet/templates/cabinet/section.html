@@ -4,8 +4,12 @@
     <section class="cabinet-section">
         <h1>{{ current_section.title }}</h1>
         {% if section == "virtual-machines" %}
-            {% include "cabinet/virtual_machine_quota.html" with summary=quota_summary only %}
+            {% for message in messages %}
+                <p class="machine-feedback" role="status">{{ message }}</p>
+            {% endfor %}
+            {% include "cabinet/virtual_machine_quota.html" with summary=quota_summary pending_requests=pending_requests only %}
             {% include "cabinet/virtual_machine_list.html" %}
+            {% include "cabinet/virtual_machine_requests.html" with pending_requests=pending_requests only %}
         {% elif section == "settings" %}
             <dl class="account-profile">
                 <dt>Логин</dt>

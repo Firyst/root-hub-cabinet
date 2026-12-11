@@ -1,8 +1,10 @@
+import uuid
+
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from .models import VirtualMachine, VirtualMachineQuota
+from .models import VirtualMachine, VirtualMachineQuota, VirtualMachineRequest
 from .views import SECTIONS
 
 
@@ -207,3 +209,98 @@ class VirtualMachineQuotaTests(TestCase):
         self.assertEqual(count["limit"], 0)
         self.assertFalse(count["over_limit"])
         self.assertContains(response, "Лимит не задан", count=1)
+
+
+class VirtualMachineRequestTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username="request-owner")
+        self.client.force_login(self.owner)
+        self.form_url = reverse("cabinet:virtual-machine-create")
+        self.list_url = reverse("cabinet:section", args=["virtual-machines"])
+
+    def request_data(self, **overrides):
+        return {
+            "submission_id": uuid.uuid4(),
+            "vcpus": 1,
+            "ram_gib": 1,
+            "disk_gib": 16,
+            "operating_system": VirtualMachineRequest.OperatingSystem.DEBIAN,
+            **overrides,
+        }
+
+    def test_valid_request_is_visible_and_reserves_exactly_one_slot(self):
+        VirtualMachineQuota.objects.create(
+            owner=self.owner, machine_count=1, vcpus=1, ram_mib=1024, disk_mib=16384
+        )
+        self.assertContains(self.client.get(self.list_url), f'href="{self.form_url}"')
+        self.assertEqual(self.client.get(self.form_url).status_code, 200)
+        data = self.request_data(subdomain="My-VM")
+
+        self.assertRedirects(self.client.post(self.form_url, data), self.list_url)
+        self.assertRedirects(self.client.post(self.form_url, data), self.list_url)
+        request = VirtualMachineRequest.objects.get(owner=self.owner)
+        self.assertEqual((request.vcpus, request.ram_mib, request.disk_mib), (1, 1024, 16384))
+        self.assertEqual(request.subdomain, "my-vm")
+
+        page = self.client.get(self.list_url)
+        self.assertNotContains(page, f'href="{self.form_url}"')
+        self.assertContains(page, "my-vm.root-hub.ru")
+        self.assertContains(page, "Ожидает создания")
+        self.assertEqual([item["used"] for item in page.context["quota_summary"]], [1, 1, 1024, 16384])
+        self.assertEqual(self.client.get(self.form_url).status_code, 403)
+        self.assertContains(self.client.post(self.form_url, self.request_data()), "Недостаточно квоты")
+        self.assertEqual(VirtualMachineRequest.objects.count(), 1)
+
+    def test_rejects_form_below_minimum_and_requests_above_remaining_ram(self):
+        VirtualMachineQuota.objects.create(owner=self.owner, ram_mib=2048)
+        response = self.client.post(self.form_url, self.request_data(vcpus=0, ram_gib=0, disk_gib=15))
+        self.assertEqual(set(response.context["form"].errors), {"vcpus", "ram_gib", "disk_gib"})
+        self.assertEqual(self.client.get(self.form_url).status_code, 200)
+        self.assertContains(
+            self.client.post(self.form_url, self.request_data(ram_gib=3)),
+            "Недостаточно квоты на ОЗУ",
+        )
+        self.assertFalse(VirtualMachineRequest.objects.exists())
+
+    def test_incomplete_inventory_blocks_only_configured_resource_limits(self):
+        VirtualMachine.objects.create(owner=self.owner, name="Legacy", vmid=101)
+        quota = VirtualMachineQuota.objects.create(owner=self.owner, disk_mib=32768)
+        page = self.client.get(self.list_url)
+        self.assertNotContains(page, f'href="{self.form_url}"')
+        self.assertContains(page, "Не удаётся проверить квоту на Диск")
+        quota.disk_mib = None
+        quota.save()
+        self.assertRedirects(self.client.post(self.form_url, self.request_data()), self.list_url)
+        self.assertIsNone(VirtualMachineRequest.objects.get().subdomain)
+
+    def test_existing_subdomain_is_rejected_without_consuming_quota(self):
+        other = get_user_model().objects.create_user(username="other-request-owner")
+        VirtualMachineRequest.objects.create(
+            owner=other, operating_system="ubuntu", vcpus=1, ram_mib=1024,
+            disk_mib=16384, subdomain="reserved",
+        )
+        response = self.client.post(self.form_url, self.request_data(subdomain="RESERVED"))
+        self.assertContains(response, "Этот субдомен уже указан в другой заявке")
+        self.assertFalse(VirtualMachineRequest.objects.filter(owner=self.owner).exists())
+        self.assertNotContains(self.client.get(self.list_url), "reserved.root-hub.ru")
+
+    def test_removing_a_pending_request_releases_its_reservation(self):
+        VirtualMachineQuota.objects.create(owner=self.owner, machine_count=1)
+        self.assertRedirects(self.client.post(self.form_url, self.request_data()), self.list_url)
+        pending = VirtualMachineRequest.objects.get(owner=self.owner)
+        self.assertEqual(self.client.get(self.form_url).status_code, 403)
+
+        admin_user = get_user_model().objects.create_superuser(username="request-admin")
+        self.client.force_login(admin_user)
+        self.assertContains(
+            self.client.get(reverse("admin:cabinet_virtualmachinerequest_change", args=[pending.pk])),
+            "request-owner",
+        )
+        self.client.post(
+            reverse("admin:cabinet_virtualmachinerequest_delete", args=[pending.pk]),
+            {"post": "yes"},
+        )
+
+        self.client.force_login(self.owner)
+        self.assertFalse(VirtualMachineRequest.objects.filter(pk=pending.pk).exists())
+        self.assertEqual(self.client.get(self.form_url).status_code, 200)

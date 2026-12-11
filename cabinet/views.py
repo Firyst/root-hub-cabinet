@@ -1,9 +1,14 @@
+from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import IntegrityError, transaction
 from django.http import Http404
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView
 
-from .quotas import summarize_vm_quota
+from .forms import VirtualMachineRequestForm
+from .models import MIN_VM_RESOURCES, VirtualMachineRequest
+from .quotas import quota_problem, vm_quota_state
 
 SECTIONS = {
     "virtual-machines": {
@@ -43,11 +48,12 @@ class SectionView(CabinetView):
             section=section, current_section=SECTIONS[section], **kwargs
         )
         if section == "virtual-machines":
-            owner = self.request.user
-            machines = list(owner.virtual_machines.all())
-            context["machines"] = machines
-            context["quota_summary"] = summarize_vm_quota(
-                machines, getattr(owner, "virtual_machine_quota", None)
+            machines, pending_requests, summary = vm_quota_state(self.request.user)
+            context.update(
+                machines=machines,
+                pending_requests=pending_requests,
+                quota_summary=summary,
+                creation_block=quota_problem(summary, MIN_VM_RESOURCES),
             )
         return context
 
@@ -60,3 +66,59 @@ class VirtualMachineView(CabinetView):
         return super().get_context_data(
             section="virtual-machines", machine=machine, **kwargs
         )
+
+
+class VirtualMachineCreateView(CabinetView):
+    template_name = "cabinet/virtual_machine_create.html"
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(section="virtual-machines", **kwargs)
+
+    def get(self, request, *args, **kwargs):
+        _, _, summary = vm_quota_state(request.user)
+        blocked = quota_problem(summary, MIN_VM_RESOURCES)
+        return self.render_to_response(
+            self.get_context_data(form=VirtualMachineRequestForm(), blocked=blocked),
+            status=403 if blocked else 200,
+        )
+
+    def post(self, request, *args, **kwargs):
+        form = VirtualMachineRequestForm(request.POST)
+        if form.is_valid() and self.save_request(form):
+            messages.success(request, "Заявка на создание ВМ сохранена.")
+            return redirect("cabinet:section", section="virtual-machines")
+        return self.render_to_response(self.get_context_data(form=form))
+
+    def save_request(self, form):
+        data = form.cleaned_data
+        subdomain = data["subdomain"].lower() or None
+        resources = form.requested_resources()
+        try:
+            with transaction.atomic():
+                owner = get_object_or_404(
+                    get_user_model().objects.select_for_update(), pk=self.request.user.pk
+                )
+                requests = owner.virtual_machine_requests
+                if requests.filter(submission_id=data["submission_id"]).exists():
+                    return True
+
+                _, _, summary = vm_quota_state(owner)
+                problem = quota_problem(summary, resources)
+                if problem:
+                    form.add_error(None, problem)
+                    return False
+
+                requests.create(
+                    vcpus=resources["vcpus"],
+                    ram_mib=resources["ram_mib"],
+                    disk_mib=resources["disk_mib"],
+                    operating_system=data["operating_system"],
+                    subdomain=subdomain,
+                    submission_id=data["submission_id"],
+                )
+        except IntegrityError:
+            if subdomain and VirtualMachineRequest.objects.filter(subdomain=subdomain).exists():
+                form.add_error("subdomain", "Этот субдомен уже указан в другой заявке.")
+                return False
+            raise
+        return True

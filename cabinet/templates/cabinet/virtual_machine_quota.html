@@ -1,6 +1,7 @@
 {% load resource_amounts %}
 <section class="quota-summary" aria-labelledby="quota-title">
     <h2 id="quota-title">Квоты</h2>
+    {% if pending_requests %}<p class="quota-reserved">В расход включены заявки на создание.</p>{% endif %}
     <dl class="quota-grid">
         {% for resource in summary %}
             <div class="quota-item{% if resource.over_limit %} quota-over-limit{% endif %}">

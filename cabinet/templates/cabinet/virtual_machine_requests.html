@@ -1,0 +1,18 @@
+{% load resource_amounts %}
+{% if pending_requests %}
+    <section class="machine-requests" aria-labelledby="machine-requests-title">
+        <h2 id="machine-requests-title">Заявки</h2>
+        <ul>
+            {% for pending in pending_requests %}
+                <li>
+                    <div>
+                        <strong>{{ pending.get_operating_system_display }}</strong>
+                        <span>· {{ pending.vcpus }} vCPU · {{ pending.ram_mib|storage_amount }} ОЗУ · {{ pending.disk_mib|storage_amount }} диск</span>
+                        {% if pending.subdomain %}<span>· {{ pending.subdomain }}.root-hub.ru</span>{% endif %}
+                    </div>
+                    <span class="machine-request-status">Ожидает создания</span>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}

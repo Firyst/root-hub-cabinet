@@ -19,6 +19,7 @@ def summarize_vm_quota(machines, quota):
 
         limit = getattr(quota, field, None)
         summary.append({
+            "field": field,
             "label": label,
             "is_storage": is_storage,
             "used": used,
@@ -27,3 +28,25 @@ def summarize_vm_quota(machines, quota):
             "over_limit": limit is not None and used is not None and used > limit,
         })
     return summary
+
+
+def vm_quota_state(owner):
+    machines = list(owner.virtual_machines.all())
+    pending_requests = list(owner.virtual_machine_requests.all())
+    summary = summarize_vm_quota(
+        machines + pending_requests, getattr(owner, "virtual_machine_quota", None)
+    )
+    return machines, pending_requests, summary
+
+
+def quota_problem(summary, requested):
+    for resource in summary:
+        limit = resource["limit"]
+        if limit is None:
+            continue
+        label = resource["label"]
+        if (resource["used"] or 0) + requested[resource["field"]] > limit:
+            return f"Недостаточно квоты на {label}."
+        if resource["incomplete"]:
+            return f"Не удаётся проверить квоту на {label}. Заполнены не все конфигурации ВМ."
+    return None
