@@ -3,7 +3,7 @@ from django.urls import path
 
 from .views import (
     CabinetView, SectionView, VirtualMachineConsoleView, VirtualMachineCreateView,
-    VirtualMachineLiveView, VirtualMachineView,
+    VirtualMachineLiveView, VirtualMachineStatisticsView, VirtualMachineView,
 )
 
 app_name = "cabinet"
@@ -19,6 +19,11 @@ urlpatterns = [
         "virtual-machines/<int:pk>/console/",
         VirtualMachineConsoleView.as_view(),
         name="virtual-machine-console",
+    ),
+    path(
+        "virtual-machines/<int:pk>/statistics/",
+        VirtualMachineStatisticsView.as_view(),
+        name="virtual-machine-statistics",
     ),
     path("virtual-machines/<int:pk>/", VirtualMachineView.as_view(), name="virtual-machine"),
     path("<slug:section>/", SectionView.as_view(), name="section"),

@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError, transaction
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
@@ -10,7 +10,7 @@ from django.views.generic import TemplateView, View
 
 from .forms import VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachineRequest
-from .proxmox import guest_networks, refresh_virtual_machines
+from .proxmox import HISTORY_PERIODS, ProxmoxError, guest_networks, refresh_virtual_machines, vm_history
 from .quotas import quota_is_expired, quota_problem, vm_quota_state
 
 SECTIONS = {
@@ -106,6 +106,20 @@ class VirtualMachineLiveView(LoginRequiredMixin, View):
         context = vm_overview(request.user)
         context["proxmox_unavailable"] = not updated
         return render(request, "cabinet/virtual_machine_overview.html", context)
+
+
+@method_decorator(never_cache, name="dispatch")
+class VirtualMachineStatisticsView(LoginRequiredMixin, View):
+    def get(self, request, pk):
+        machine = get_object_or_404(request.user.virtual_machines, pk=pk)
+        period = request.GET.get("period", "hour")
+        if period not in HISTORY_PERIODS:
+            return JsonResponse({"error": "Неизвестный период."}, status=400)
+        try:
+            points = vm_history(machine.vmid, period)
+        except ProxmoxError:
+            return JsonResponse({"error": "Не удалось загрузить статистику Proxmox."}, status=502)
+        return JsonResponse({"points": points})
 
 
 class VirtualMachineCreateView(CabinetView):

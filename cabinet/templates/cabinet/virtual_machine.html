@@ -2,16 +2,19 @@
 {% load l10n static %}
 {% block scripts %}
     <script src="{% static 'cabinet/virtual_machine_live.js' %}" defer></script>
+    <script src="{% static 'cabinet/virtual_machine_statistics.js' %}" defer></script>
 {% endblock %}
 {% block title %}{{ machine.name }}{% endblock %}
 {% block content %}
     <a class="hero-button hero-button-secondary machine-back-button" href="{% url 'cabinet:section' 'virtual-machines' %}">К списку ВМ</a>
+    <header class="machine-page-heading">
+        <h1>{{ machine.name }}</h1>
+        <span class="machine-page-id">ID {{ machine.vmid|unlocalize }}</span>
+    </header>
+
     <div class="machine-detail-layout">
-        <section class="cabinet-section machine-detail">
-            <div class="machine-header">
-                <h1>{{ machine.name }}</h1>
-                <span class="machine-vmid">ID {{ machine.vmid|unlocalize }}</span>
-            </div>
+        <section class="cabinet-section machine-info" aria-labelledby="vm-info-title">
+            <h2 id="vm-info-title">Информация</h2>
             <div data-vm-live="{% url 'cabinet:virtual-machine-live' machine.pk %}">
                 {% include "cabinet/virtual_machine_snapshot.html" %}
             </div>
@@ -27,6 +30,18 @@
                 {% endif %}
             </section>
         </section>
-        <a class="hero-button hero-button-primary machine-console-button" href="{% url 'cabinet:virtual-machine-console' machine.pk %}">Консоль</a>
+        <section class="cabinet-section machine-tools" aria-labelledby="vm-tools-title">
+            <h2 id="vm-tools-title">Инструменты</h2>
+            <div class="machine-tool-actions">
+                <button class="hero-button hero-button-secondary" type="button" disabled>Запустить</button>
+                <button class="hero-button hero-button-secondary" type="button" disabled>Остановить</button>
+                <button class="hero-button hero-button-secondary" type="button" disabled>Перезагрузить</button>
+                <a class="hero-button hero-button-primary" href="{% url 'cabinet:virtual-machine-console' machine.pk %}">Открыть консоль</a>
+                <button class="hero-button hero-button-secondary" type="button" disabled>Запросить изменение конфигурации</button>
+            </div>
+            <p>Питание и заявки на изменение конфигурации пока не подключены.</p>
+        </section>
     </div>
+
+    {% include "cabinet/virtual_machine_statistics.html" with machine=machine only %}
 {% endblock %}

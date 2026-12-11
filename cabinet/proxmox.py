@@ -265,3 +265,39 @@ def guest_networks(machine):
                     addresses.append(str(interface))
         interfaces.append({"name": name, "addresses": addresses})
     return interfaces
+
+
+HISTORY_PERIODS = ("hour", "day", "week")
+
+
+def vm_history(vmid, period):
+    if period not in HISTORY_PERIODS:
+        raise ValueError("Unsupported history period")
+
+    client = ProxmoxClient(settings.PROXMOX_API_ENV)
+    inventory = client.get("/cluster/resources?type=vm")
+    node = _qemu_nodes(inventory).get(vmid) if isinstance(inventory, list) else None
+    if not node:
+        raise ProxmoxError("ВМ не найдена в Proxmox.")
+    history = client.get(
+        f"/nodes/{quote(node, safe='')}/qemu/{vmid}/rrddata?timeframe={period}&cf=AVERAGE"
+    )
+    if not isinstance(history, list):
+        raise ProxmoxError("Некорректный ответ истории Proxmox.")
+
+    points = []
+    for item in history:
+        if not isinstance(item, dict) or type(item.get("time")) is not int:
+            continue
+        point = {
+            "time": item["time"],
+            "cpu": _usage_percent(item.get("cpu"), 1),
+            "ram": _usage_percent(item.get("mem"), item.get("maxmem")),
+        }
+        for key in ("diskread", "diskwrite", "netin", "netout"):
+            value = item.get(key)
+            point[key] = (
+                value / 1024 if type(value) in (int, float) and value >= 0 and isfinite(value) else None
+            )
+        points.append(point)
+    return sorted(points, key=lambda point: point["time"])

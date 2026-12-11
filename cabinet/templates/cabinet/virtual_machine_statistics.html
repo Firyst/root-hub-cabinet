@@ -1,0 +1,34 @@
+<section class="cabinet-section machine-statistics" aria-labelledby="vm-statistics-title"
+         data-vm-statistics="{% url 'cabinet:virtual-machine-statistics' machine.pk %}">
+    <div class="machine-statistics-header">
+        <h2 id="vm-statistics-title">Статистика использования</h2>
+        <div class="machine-statistics-periods" role="group" aria-label="Период статистики">
+            <button type="button" data-period="hour" aria-pressed="true">Час</button>
+            <button type="button" data-period="day" aria-pressed="false">Сутки</button>
+            <button type="button" data-period="week" aria-pressed="false">Неделя</button>
+        </div>
+    </div>
+    <p class="machine-statistics-status" data-statistics-status role="status">Загружаем статистику…</p>
+    <div class="machine-chart-grid">
+        <article class="machine-chart">
+            <h3>CPU</h3>
+            <div class="machine-chart-key">Загрузка, %</div>
+            <canvas data-chart="cpu" role="img" aria-label="Загрузка CPU"></canvas>
+        </article>
+        <article class="machine-chart">
+            <h3>ОЗУ</h3>
+            <div class="machine-chart-key">Использование, %</div>
+            <canvas data-chart="ram" role="img" aria-label="Использование ОЗУ"></canvas>
+        </article>
+        <article class="machine-chart">
+            <h3>Диск</h3>
+            <div class="machine-chart-key"><span>Чтение</span><span>Запись</span> КиБ/с</div>
+            <canvas data-chart="disk" role="img" aria-label="Чтение и запись диска"></canvas>
+        </article>
+        <article class="machine-chart">
+            <h3>Сеть</h3>
+            <div class="machine-chart-key"><span>Входящий</span><span>Исходящий</span> КиБ/с</div>
+            <canvas data-chart="network" role="img" aria-label="Входящий и исходящий трафик"></canvas>
+        </article>
+    </div>
+</section>

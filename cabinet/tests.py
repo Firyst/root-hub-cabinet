@@ -444,3 +444,29 @@ class ProxmoxLiveTests(TestCase):
             self.client.get(reverse("cabinet:virtual-machine-console", args=[self.other_machine.pk])).status_code,
             404,
         )
+
+    def test_history_is_owner_scoped_and_retains_gaps(self):
+        url = reverse("cabinet:virtual-machine-statistics", args=[self.machine.pk])
+        history = [
+            {"time": 1700000000, "cpu": 0.2, "mem": 512, "maxmem": 1024, "netin": 2048},
+            {"time": 1700000060},
+        ]
+        with patch("cabinet.proxmox.ProxmoxClient") as client:
+            client.return_value.get.side_effect = [
+                [{"vmid": self.machine.vmid, "type": "qemu", "node": "pve1"}],
+                history,
+            ]
+            response = self.client.get(url, {"period": "day"})
+            client.return_value.get.assert_called_with(
+                f"/nodes/pve1/qemu/{self.machine.vmid}/rrddata?timeframe=day&cf=AVERAGE"
+            )
+            self.assertEqual(self.client.get(url, {"period": "unsupported"}).status_code, 400)
+            foreign = reverse("cabinet:virtual-machine-statistics", args=[self.other_machine.pk])
+            self.assertEqual(self.client.get(foreign).status_code, 404)
+            self.assertEqual(client.return_value.get.call_count, 2)
+
+        self.assertEqual(response.status_code, 200)
+        first, gap = response.json()["points"]
+        self.assertEqual((first["cpu"], first["ram"], first["netin"]), (20, 50, 2))
+        self.assertIsNone(gap["cpu"])
+        self.assertIsNone(gap["diskwrite"])
