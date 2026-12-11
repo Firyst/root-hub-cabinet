@@ -1,42 +1,63 @@
 {% load resource_amounts %}
-{% if proxmox_unavailable %}
-    <p class="quota-alert">Не удалось обновить данные Proxmox. Показаны последние сохранённые значения.</p>
-{% endif %}
-{% include "cabinet/virtual_machine_metrics.html" with machine=machine only %}
-<dl class="machine-metrics machine-resources" aria-label="Выделенные ресурсы">
-    <div>
-        <dt>vCPU</dt>
-        <dd>{{ machine.vcpus|default_if_none:"—" }}</dd>
-    </div>
-    <div>
-        <dt>ОЗУ</dt>
-        <dd>{{ machine.ram_mib|storage_amount }}</dd>
-    </div>
-    <div>
-        <dt>Диск</dt>
-        <dd>{{ machine.disk_mib|storage_amount }}</dd>
-    </div>
-</dl>
-<section class="machine-connection" aria-labelledby="vm-network-title">
-    <h2 id="vm-network-title">Сетевые подключения</h2>
-    {% if guest_interfaces %}
-        <dl class="machine-metrics">
-            {% for interface in guest_interfaces %}
-                <div>
-                    <dt>{{ interface.name }}</dt>
-                    <dd>
-                        {% for address in interface.addresses %}
-                            <code>{{ address }}</code>
-                        {% empty %}
-                            —
-                        {% endfor %}
-                    </dd>
-                </div>
-            {% endfor %}
-        </dl>
-    {% elif guest_interfaces is None %}
-        <p>Данные Guest Agent пока недоступны.</p>
-    {% else %}
-        <p>Guest Agent не сообщил о сетевых интерфейсах.</p>
+<section class="cabinet-section machine-state" aria-labelledby="vm-state-title">
+    <h2 id="vm-state-title">Состояние</h2>
+    {% if proxmox_unavailable %}
+        <p class="quota-alert">Не удалось обновить данные Proxmox. Показаны последние сохранённые значения.</p>
     {% endif %}
+    <dl class="machine-metrics">
+        <div>
+            <dt>Статус</dt>
+            {% include "cabinet/virtual_machine_status.html" with machine=machine only %}
+        </div>
+        <div>
+            <dt>Uptime</dt>
+            <dd class="machine-uptime">{{ machine.uptime_seconds|uptime_duration }}</dd>
+        </div>
+        <div>
+            <dt>CPU</dt>
+            <dd>{% if machine.cpu_usage_percent is not None %}{{ machine.cpu_usage_percent|floatformat:"1" }}%{% else %}—{% endif %}</dd>
+        </div>
+        <div>
+            <dt>ОЗУ</dt>
+            <dd>
+                {{ machine.ram_used_mib|storage_amount }}{% if machine.ram_usage_percent is not None %}
+                    <span class="quota-limit">({{ machine.ram_usage_percent|floatformat:"1" }}%)</span>
+                {% endif %}
+            </dd>
+        </div>
+        <div>
+            <dt>Корневой диск</dt>
+            <dd>
+                {% if guest.disk %}
+                    {{ guest.disk.used|storage_amount }} из {{ guest.disk.total|storage_amount }}
+                    <span class="quota-limit">({{ guest.disk.percent|floatformat:"1" }}%)</span>
+                {% else %}—{% endif %}
+            </dd>
+        </div>
+        <div>
+            <dt>IPv4{% if guest.ipv4 %} <span class="quota-limit">{{ guest.ipv4.name }}</span>{% endif %}</dt>
+            <dd>{% if guest.ipv4 %}<code>{{ guest.ipv4.address }}</code>{% else %}—{% endif %}</dd>
+        </div>
+    </dl>
+</section>
+<section class="cabinet-section machine-info" aria-labelledby="vm-info-title">
+    <h2 id="vm-info-title">Информация</h2>
+    <dl class="machine-metrics">
+        <div>
+            <dt>vCPU</dt>
+            <dd>{{ machine.vcpus|default_if_none:"—" }}</dd>
+        </div>
+        <div>
+            <dt>ОЗУ</dt>
+            <dd>{{ machine.ram_mib|storage_amount }}</dd>
+        </div>
+        <div>
+            <dt>Диск</dt>
+            <dd>{{ machine.disk_mib|storage_amount }}</dd>
+        </div>
+        <div>
+            <dt>Субдомен</dt>
+            <dd>{% if machine.subdomain %}<code>{{ machine.subdomain }}.root-hub.ru</code>{% else %}—{% endif %}</dd>
+        </div>
+    </dl>
 </section>

@@ -1,16 +1,23 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError, transaction
-from django.http import Http404, JsonResponse
+from django.db.models import Q
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView, View
 
 from .forms import VirtualMachineRequestForm
-from .models import MIN_VM_RESOURCES, VirtualMachineRequest
-from .proxmox import HISTORY_PERIODS, ProxmoxError, guest_networks, refresh_virtual_machines, vm_history
+from .models import MIN_VM_RESOURCES, VirtualMachine, VirtualMachineRequest
+from .proxmox import (
+    HISTORY_PERIODS, POWER_ACTIONS, ProxmoxError, guest_state, refresh_virtual_machines,
+    send_power_command, vm_history,
+)
 from .quotas import quota_is_expired, quota_problem, vm_quota_state
 
 SECTIONS = {
@@ -99,13 +106,40 @@ class VirtualMachineLiveView(LoginRequiredMixin, View):
             return render(request, "cabinet/virtual_machine_snapshot.html", {
                 "machine": machine,
                 "proxmox_unavailable": not updated,
-                "guest_interfaces": guest_networks(machine) if updated else None,
+                "guest": guest_state(machine) if updated else {},
             })
 
         updated = refresh_virtual_machines(machines)
         context = vm_overview(request.user)
         context["proxmox_unavailable"] = not updated
         return render(request, "cabinet/virtual_machine_overview.html", context)
+
+
+class VirtualMachinePowerView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        machine = get_object_or_404(request.user.virtual_machines, pk=pk)
+        action = request.POST.get("action")
+        if action not in POWER_ACTIONS:
+            return HttpResponseBadRequest("Неизвестная команда питания.")
+
+        now = timezone.now()
+        reserved = VirtualMachine.objects.filter(
+            pk=machine.pk, owner=request.user, vmid=machine.vmid
+        ).filter(
+            Q(power_requested_at__isnull=True)
+            | Q(power_requested_at__lte=now - timedelta(seconds=10))
+        ).update(power_requested_at=now)
+        if not reserved:
+            messages.warning(request, "Команда уже отправлена недавно. Проверь статус ВМ.")
+        else:
+            try:
+                send_power_command(machine.vmid, action)
+            except ProxmoxError:
+                messages.error(request, "Не удалось подтвердить приём команды Proxmox. Проверь статус ВМ.")
+            else:
+                VirtualMachine.objects.filter(pk=machine.pk, vmid=machine.vmid).update(proxmox_synced_at=None)
+                messages.success(request, "Proxmox принял команду. Состояние обновится автоматически.")
+        return redirect("cabinet:virtual-machine", pk=machine.pk)
 
 
 @method_decorator(never_cache, name="dispatch")

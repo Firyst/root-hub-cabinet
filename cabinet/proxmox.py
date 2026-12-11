@@ -20,6 +20,7 @@ from django.utils import timezone
 from .models import VirtualMachine
 
 REFRESH_INTERVAL = timedelta(seconds=25)
+POWER_ACTIONS = {"start": "start", "stop": "shutdown", "reboot": "reboot"}
 DISK_SLOT = re.compile(r"(?:ide|sata|scsi|virtio)[0-9]+")
 DISK_SIZE = re.compile(r"([0-9]+(?:\.[0-9]+)?)([KMGTPE]?)")
 
@@ -71,12 +72,21 @@ class ProxmoxClient:
         self.opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context), NoRedirect())
 
     def get(self, path):
+        return self._request(path, method="GET")
+
+    def post(self, path):
+        return self._request(path, method="POST")
+
+    def _request(self, path, *, method):
         try:
-            request = Request(self.url + path, headers=self.headers, method="GET")
+            request = Request(
+                self.url + path, headers=self.headers, method=method,
+                data=b"" if method == "POST" else None,
+            )
             with self.opener.open(request, timeout=3) as response:
                 return json.load(response)["data"]
         except (URLError, OSError, ValueError, KeyError, TypeError, UnicodeError) as error:
-            raise ProxmoxError("Не удалось прочитать данные Proxmox.") from error
+            raise ProxmoxError("Не удалось получить ответ Proxmox.") from error
 
 
 def _allocated_disk_mib(config):
@@ -106,6 +116,12 @@ def _integer(value):
         return None
     number = int(value)
     return number if 0 < number <= 2_147_483_647 else None
+
+
+def _mib(size):
+    if type(size) is not int or size < 0:
+        return None
+    return (size + 1024 ** 2 - 1) // (1024 ** 2)
 
 
 def _usage_percent(used, capacity):
@@ -148,8 +164,10 @@ def _snapshot(client, path):
     uptime = status.get("uptime")
     if state == VirtualMachine.Status.STOPPED or type(uptime) is not int or not 0 <= uptime < 2 ** 63:
         uptime = None
+    memory_used = status.get("mem")
     return {
-        "status": state, "vcpus": vcpus, "ram_mib": ram_mib,
+        "status": state,
+        "ram_used_mib": _mib(memory_used) if state != VirtualMachine.Status.STOPPED else None, "vcpus": vcpus, "ram_mib": ram_mib,
         "disk_mib": disk_mib, "uptime_seconds": uptime,
         "cpu_usage_percent": (
             None if state == VirtualMachine.Status.STOPPED else _usage_percent(status.get("cpu"), 1)
@@ -220,38 +238,55 @@ def refresh_virtual_machines(machines):
     return len(updates) == len(stale)
 
 
-def guest_networks(machine):
-    if machine.status != VirtualMachine.Status.RUNNING:
-        return None
+def _machine_path(client, vmid):
+    inventory = client.get("/cluster/resources?type=vm")
+    node = _qemu_nodes(inventory).get(vmid) if isinstance(inventory, list) else None
+    if not node:
+        raise ProxmoxError("ВМ не найдена в Proxmox.")
+    return f"/nodes/{quote(node, safe='')}/qemu/{vmid}"
 
+
+def send_power_command(vmid, action):
+    endpoint = POWER_ACTIONS[action]
+    client = ProxmoxClient(settings.PROXMOX_API_ENV)
+    path = _machine_path(client, vmid)
+    task = client.post(f"{path}/status/{endpoint}")
+    if not isinstance(task, str) or not task.startswith("UPID:"):
+        raise ProxmoxError("Proxmox не вернул идентификатор задачи питания.")
+    return task
+
+
+def guest_state(machine):
+    if machine.status != VirtualMachine.Status.RUNNING:
+        return {}
     try:
         client = ProxmoxClient(settings.PROXMOX_API_ENV)
-        inventory = client.get("/cluster/resources?type=vm")
-        if not isinstance(inventory, list):
-            return None
-        node = _qemu_nodes(inventory).get(machine.vmid)
-        if not node:
-            return None
-        data = client.get(
-            f"/nodes/{quote(node, safe='')}/qemu/{machine.vmid}/agent/network-get-interfaces"
-        )
+        path = _machine_path(client, machine.vmid)
     except ProxmoxError:
-        return None
+        return {}
 
-    if not isinstance(data, dict) or not isinstance(data.get("result"), list):
-        return None
+    def read(command):
+        try:
+            reply = client.get(f"{path}/agent/{command}")
+        except ProxmoxError:
+            return []
+        result = reply.get("result") if isinstance(reply, dict) else None
+        return result if isinstance(result, list) else []
 
-    interfaces = []
-    for entry in data["result"]:
-        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
-            continue
-        name = entry["name"]
-        if name == "lo":
-            continue
-        addresses = []
-        entries = entry.get("ip-addresses")
-        if isinstance(entries, list):
-            for item in entries:
+    interfaces = read("network-get-interfaces")
+    filesystems = read("get-fsinfo")
+    return {"ipv4": _ethernet_ipv4(interfaces), "disk": _root_usage(filesystems)}
+
+
+def _ethernet_ipv4(interfaces):
+    for prefixes in (("enp", "eth"), ("ens", "eno")):
+        for entry in interfaces:
+            if not isinstance(entry, dict):
+                continue
+            name, addresses = entry.get("name"), entry.get("ip-addresses")
+            if not isinstance(name, str) or not name.startswith(prefixes) or not isinstance(addresses, list):
+                continue
+            for item in addresses:
                 if not isinstance(item, dict):
                     continue
                 address, prefix = item.get("ip-address"), item.get("prefix")
@@ -261,10 +296,21 @@ def guest_networks(machine):
                     interface = ip_interface(f"{address}/{prefix}")
                 except ValueError:
                     continue
-                if not interface.ip.is_loopback and not interface.ip.is_unspecified:
-                    addresses.append(str(interface))
-        interfaces.append({"name": name, "addresses": addresses})
-    return interfaces
+                if interface.version == 4 and not (
+                    interface.ip.is_loopback or interface.ip.is_unspecified or interface.ip.is_link_local
+                ):
+                    return {"name": name, "address": str(interface)}
+    return None
+
+
+def _root_usage(filesystems):
+    for item in filesystems:
+        if not isinstance(item, dict) or item.get("mountpoint") != "/":
+            continue
+        used, total = item.get("used-bytes"), item.get("total-bytes")
+        if type(used) is int and type(total) is int and 0 <= used <= total and total:
+            return {"used": _mib(used), "total": _mib(total), "percent": _usage_percent(used, total)}
+    return None
 
 
 HISTORY_PERIODS = ("hour", "day", "week")
@@ -275,13 +321,8 @@ def vm_history(vmid, period):
         raise ValueError("Unsupported history period")
 
     client = ProxmoxClient(settings.PROXMOX_API_ENV)
-    inventory = client.get("/cluster/resources?type=vm")
-    node = _qemu_nodes(inventory).get(vmid) if isinstance(inventory, list) else None
-    if not node:
-        raise ProxmoxError("ВМ не найдена в Proxmox.")
-    history = client.get(
-        f"/nodes/{quote(node, safe='')}/qemu/{vmid}/rrddata?timeframe={period}&cf=AVERAGE"
-    )
+    path = _machine_path(client, vmid)
+    history = client.get(f"{path}/rrddata?timeframe={period}&cf=AVERAGE")
     if not isinstance(history, list):
         raise ProxmoxError("Некорректный ответ истории Proxmox.")
 

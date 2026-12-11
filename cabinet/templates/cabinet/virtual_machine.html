@@ -3,45 +3,57 @@
 {% block scripts %}
     <script src="{% static 'cabinet/virtual_machine_live.js' %}" defer></script>
     <script src="{% static 'cabinet/virtual_machine_statistics.js' %}" defer></script>
+    <script src="{% static 'cabinet/virtual_machine_tools.js' %}" defer></script>
 {% endblock %}
 {% block title %}{{ machine.name }}{% endblock %}
 {% block content %}
-    <a class="hero-button hero-button-secondary machine-back-button" href="{% url 'cabinet:section' 'virtual-machines' %}">К списку ВМ</a>
     <header class="machine-page-heading">
-        <h1>{{ machine.name }}</h1>
-        <span class="machine-page-id">ID {{ machine.vmid|unlocalize }}</span>
+        <div class="machine-page-title">
+            <h1>{{ machine.name }}</h1>
+            <span class="machine-page-id">ID {{ machine.vmid|unlocalize }}</span>
+        </div>
+        <a class="hero-button hero-button-secondary machine-back-button" href="{% url 'cabinet:section' 'virtual-machines' %}">К списку ВМ</a>
     </header>
 
+    {% for message in messages %}
+        <p class="machine-action-message{% if message.tags == 'error' %} quota-alert{% endif %}" role="status">{{ message }}</p>
+    {% endfor %}
+
     <div class="machine-detail-layout">
-        <section class="cabinet-section machine-info" aria-labelledby="vm-info-title">
-            <h2 id="vm-info-title">Информация</h2>
-            <div data-vm-live="{% url 'cabinet:virtual-machine-live' machine.pk %}">
-                {% include "cabinet/virtual_machine_snapshot.html" %}
-            </div>
-            <section class="machine-connection" aria-labelledby="vm-ssh-title">
-                <h2 id="vm-ssh-title">SSH</h2>
-                {% if ssh_command %}
-                    <div class="form-field">
-                        <input class="machine-ssh-command" type="text" value="{{ ssh_command }}" readonly aria-label="Команда SSH">
-                    </div>
-                    <p>Замени <code>user</code> на имя пользователя внутри ВМ.</p>
-                {% else %}
-                    <p>Для этого VMID порт по схеме <code>4{VMID}0</code> выходит за допустимый диапазон.</p>
-                {% endif %}
-            </section>
-        </section>
+        <div class="machine-live-panels" data-vm-live="{% url 'cabinet:virtual-machine-live' machine.pk %}">
+            {% include "cabinet/virtual_machine_snapshot.html" %}
+        </div>
+
         <section class="cabinet-section machine-tools" aria-labelledby="vm-tools-title">
             <h2 id="vm-tools-title">Инструменты</h2>
             <div class="machine-tool-actions">
-                <button class="hero-button hero-button-secondary" type="button" disabled>Запустить</button>
-                <button class="hero-button hero-button-secondary" type="button" disabled>Остановить</button>
-                <button class="hero-button hero-button-secondary" type="button" disabled>Перезагрузить</button>
+                <form class="machine-power-actions" method="post" action="{% url 'cabinet:virtual-machine-power' machine.pk %}">
+                    {% csrf_token %}
+                    <button class="hero-button hero-button-secondary" type="submit" name="action" value="start">Запустить</button>
+                    <button class="hero-button hero-button-secondary" type="submit" name="action" value="stop">Остановить</button>
+                    <button class="hero-button hero-button-secondary" type="submit" name="action" value="reboot">Перезагрузить</button>
+                </form>
                 <a class="hero-button hero-button-primary" href="{% url 'cabinet:virtual-machine-console' machine.pk %}">Открыть консоль</a>
+                <button class="hero-button hero-button-secondary" type="button" data-show-ssh>Показать команду SSH</button>
                 <button class="hero-button hero-button-secondary" type="button" disabled>Запросить изменение конфигурации</button>
             </div>
-            <p>Питание и заявки на изменение конфигурации пока не подключены.</p>
         </section>
     </div>
+
+    <dialog class="machine-ssh-dialog" aria-labelledby="vm-ssh-title" data-ssh-dialog>
+        <h2 id="vm-ssh-title">Команда SSH</h2>
+        {% if ssh_command %}
+            <div class="form-field">
+                <input class="machine-ssh-command" type="text" value="{{ ssh_command }}" readonly aria-label="Команда SSH">
+            </div>
+            <p>Замени <code>user</code> на имя пользователя внутри ВМ.</p>
+        {% else %}
+            <p>Для этого VMID порт по схеме <code>4{VMID}0</code> выходит за допустимый диапазон.</p>
+        {% endif %}
+        <form method="dialog">
+            <button class="hero-button hero-button-secondary" type="submit">Закрыть</button>
+        </form>
+    </dialog>
 
     {% include "cabinet/virtual_machine_statistics.html" with machine=machine only %}
 {% endblock %}

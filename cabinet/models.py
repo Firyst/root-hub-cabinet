@@ -1,7 +1,7 @@
 import uuid
 
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 
 MIN_VMID = 100
@@ -28,6 +28,10 @@ class VirtualMachine(models.Model):
         verbose_name="владелец",
     )
     name = models.CharField("название", max_length=150)
+    subdomain = models.CharField(
+        "субдомен root-hub.ru", max_length=63, blank=True,
+        validators=[RegexValidator(r"\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\Z")],
+    )
     vmid = models.PositiveIntegerField(
         "VMID",
         unique=True,
@@ -74,6 +78,8 @@ class VirtualMachine(models.Model):
     active_until = models.DateTimeField("активна до", blank=True, null=True)
     cpu_usage_percent = models.FloatField("загрузка CPU, %", blank=True, null=True, editable=False)
     ram_usage_percent = models.FloatField("использование ОЗУ, %", blank=True, null=True, editable=False)
+    ram_used_mib = models.PositiveIntegerField("занято ОЗУ, МиБ", blank=True, null=True, editable=False)
+    power_requested_at = models.DateTimeField("команда питания отправлена", blank=True, null=True, editable=False)
     uptime_seconds = models.PositiveBigIntegerField("время работы, сек", blank=True, null=True, editable=False)
     proxmox_synced_at = models.DateTimeField("обновлено из Proxmox", blank=True, null=True, editable=False)
 

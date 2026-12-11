@@ -136,7 +136,7 @@ class VirtualMachineTests(TestCase):
                 self.assertContains(page, "ID 101")
                 self.assertContains(page, "Работает")
                 self.assertContains(page, '<dd class="machine-uptime">—</dd>', html=True)
-                self.assertContains(page, "CPU / ОЗУ")
+                self.assertContains(page, "Uptime")
         self.assertContains(page, "2 ГиБ")
         self.assertContains(page, "16 ГиБ")
 
@@ -415,7 +415,7 @@ class ProxmoxLiveTests(TestCase):
         detail = self.client.get(reverse("cabinet:virtual-machine", args=[self.machine.pk]))
         self.assertContains(detail, 'value="ssh -p 41000 user@root-hub.ru"')
         html = detail.content.decode()
-        self.assertLess(html.index(">К списку ВМ</a>"), html.index("<h1>Local name</h1>"))
+        self.assertLess(html.index("<h1>Local name</h1>"), html.index(">К списку ВМ</a>"))
 
         with patch("cabinet.proxmox.ProxmoxClient") as client:
             client.return_value.get.side_effect = [
@@ -427,12 +427,14 @@ class ProxmoxLiveTests(TestCase):
                         {"ip-address": "2001:db8::1", "prefix": 64},
                     ]},
                 ]},
+                {"result": [{"mountpoint": "/", "used-bytes": 1073741824, "total-bytes": 2147483648}]},
             ]
             response = self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
-        client.return_value.get.assert_called_with("/nodes/pve1/qemu/100/agent/network-get-interfaces")
+        client.return_value.get.assert_any_call("/nodes/pve1/qemu/100/agent/network-get-interfaces")
         self.assertContains(response, "ens18")
         self.assertContains(response, "192.0.2.100/24")
-        self.assertContains(response, "2001:db8::1/64")
+        self.assertNotContains(response, "2001:db8::1/64")
+        self.assertContains(response, "1 ГиБ из 2 ГиБ")
         self.assertNotContains(response, "127.0.0.1")
 
     def test_console_page_is_scoped_to_vm_owner(self):
@@ -470,3 +472,26 @@ class ProxmoxLiveTests(TestCase):
         self.assertEqual((first["cpu"], first["ram"], first["netin"]), (20, 50, 2))
         self.assertIsNone(gap["cpu"])
         self.assertIsNone(gap["diskwrite"])
+
+    def test_only_owner_can_submit_supported_power_command(self):
+        url = reverse("cabinet:virtual-machine-power", args=[self.machine.pk])
+        foreign = reverse("cabinet:virtual-machine-power", args=[self.other_machine.pk])
+        with patch("cabinet.proxmox.ProxmoxClient") as client:
+            api = client.return_value
+            api.get.return_value = [{"type": "qemu", "vmid": self.machine.vmid, "node": "pve1"}]
+            api.post.return_value = "UPID:fake-shutdown"
+            self.assertEqual(self.client.get(url).status_code, 405)
+            self.assertEqual(self.client.post(foreign, {"action": "stop"}).status_code, 404)
+            self.assertEqual(self.client.post(url, {"action": "reset"}).status_code, 400)
+            for action in ("start", "stop", "reboot"):
+                VirtualMachine.objects.filter(pk=self.machine.pk).update(power_requested_at=None)
+                self.assertRedirects(
+                    self.client.post(url, {"action": action}),
+                    reverse("cabinet:virtual-machine", args=[self.machine.pk]),
+                )
+                self.client.post(url, {"action": action})
+        self.assertEqual(
+            [request.args[0] for request in api.post.call_args_list],
+            [f"/nodes/pve1/qemu/{self.machine.vmid}/status/{action}"
+             for action in ("start", "shutdown", "reboot")],
+        )

@@ -728,37 +728,24 @@
     margin-bottom: 1rem;
 }
 
-.machine-connection {
-    padding-top: 0.9rem;
-    border-top: 1px solid var(--line);
-}
-
-.machine-connection h2 {
-    margin: 0 0 0.65rem;
-    font-size: 1.05rem;
-}
-
-.machine-connection p {
-    font-size: 0.85rem;
-    margin-bottom: 0.85rem;
-}
-
-.machine-connection dd code {
-    display: block;
-    overflow-wrap: anywhere;
-}
-
-.machine-connection .machine-ssh-command {
-    font-family: "JetBrains Mono", monospace;
-    font-size: 0.875rem;
-}
-
 .machine-page-heading {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.65rem 1rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
     margin: 0 0 1.35rem;
+}
+
+.machine-page-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 0.55rem 0.9rem;
+}
+
+.machine-page-heading .machine-back-button {
+    margin: 0;
 }
 
 .machine-page-heading h1 {
@@ -779,11 +766,16 @@
 
 .machine-detail-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(16rem, 0.43fr);
-    align-items: start;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
     gap: 1rem;
 }
 
+.machine-live-panels {
+    display: contents;
+}
+
+.machine-state,
 .machine-info,
 .machine-tools,
 .machine-statistics {
@@ -791,6 +783,7 @@
     padding: clamp(1rem, 2.5vw, 1.65rem);
 }
 
+.machine-state > h2,
 .machine-info > h2,
 .machine-tools > h2,
 .machine-statistics h2 {
@@ -798,7 +791,8 @@
     font-size: 1.25rem;
 }
 
-.machine-tool-actions {
+.machine-tool-actions,
+.machine-power-actions {
     display: grid;
     gap: 0.6rem;
 }
@@ -816,9 +810,42 @@
     cursor: default;
 }
 
-.cabinet-section.machine-tools p {
-    margin-top: 0.9rem;
-    font-size: 0.82rem;
+.machine-info dd,
+.machine-state dd,
+.machine-state code {
+    overflow-wrap: anywhere;
+}
+
+.machine-state .machine-status-line {
+    white-space: normal;
+}
+
+.machine-action-message {
+    margin: 0 0 1rem;
+}
+
+.machine-ssh-dialog {
+    box-sizing: border-box;
+    width: min(28rem, calc(100vw - 2rem));
+    padding: 1.25rem;
+    border: 1px solid var(--edge);
+    border-radius: 0.75rem;
+    background: var(--panel);
+    color: var(--ink);
+}
+
+.machine-ssh-dialog::backdrop {
+    background: rgb(0 0 0 / 68%);
+}
+
+.machine-ssh-dialog h2 {
+    margin-top: 0;
+    font-size: 1.25rem;
+}
+
+.machine-ssh-command {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.875rem;
 }
 
 .machine-statistics {
@@ -929,8 +956,13 @@
     background: #090f10;
 }
 
+@media (max-width: 920px) {
+    .machine-detail-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 @media (max-width: 760px) {
-    .machine-detail-layout,
     .machine-chart-grid {
         grid-template-columns: minmax(0, 1fr);
     }

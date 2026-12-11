@@ -2,12 +2,7 @@
 <dl class="machine-metrics">
     <div>
         <dt>Статус</dt>
-        <dd class="machine-status-line">
-            <span class="machine-status{% if machine.status %} machine-status-{{ machine.status }}{% endif %}">{% if machine.status == "running" %}Работает{% else %}{{ machine.get_status_display }}{% endif %}</span>
-            {% if machine.proxmox_synced_at %}
-                <em class="quota-limit">(обновлено <time datetime="{{ machine.proxmox_synced_at|date:'c' }}">{{ machine.proxmox_synced_at|date:"H:i" }}</time>)</em>
-            {% endif %}
-        </dd>
+        {% include "cabinet/virtual_machine_status.html" with machine=machine only %}
     </div>
     <div>
         <dt>Uptime</dt>
