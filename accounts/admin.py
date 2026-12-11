@@ -10,7 +10,7 @@ class VirtualMachineQuotaInline(admin.StackedInline):
     model = VirtualMachineQuota
     max_num = 1
     extra = 1
-    fields = ("machine_count", "vcpus", "ram_mib", "disk_mib")
+    fields = ("machine_count", "vcpus", "ram_mib", "disk_mib", "active_until")
 
 
 @admin.register(User)

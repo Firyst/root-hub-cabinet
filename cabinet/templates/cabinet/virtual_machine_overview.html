@@ -1,6 +1,6 @@
 {% if proxmox_unavailable %}
     <p class="quota-alert">Не удалось обновить все данные Proxmox. Показаны последние сохранённые значения.</p>
 {% endif %}
-{% include "cabinet/virtual_machine_quota.html" with summary=quota_summary pending_requests=pending_requests only %}
+{% include "cabinet/virtual_machine_quota.html" with summary=quota_summary pending_requests=pending_requests quota=quota quota_expired=quota_expired only %}
 {% include "cabinet/virtual_machine_list.html" %}
 {% include "cabinet/virtual_machine_requests.html" with pending_requests=pending_requests only %}

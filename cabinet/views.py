@@ -11,7 +11,7 @@ from django.views.generic import TemplateView, View
 from .forms import VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachineRequest
 from .proxmox import refresh_virtual_machines
-from .quotas import quota_problem, vm_quota_state
+from .quotas import quota_is_expired, quota_problem, vm_quota_state
 
 SECTIONS = {
     "virtual-machines": {
@@ -66,12 +66,14 @@ class VirtualMachineView(CabinetView):
 
 
 def vm_overview(owner):
-    machines, pending_requests, summary = vm_quota_state(owner)
+    machines, pending_requests, summary, quota = vm_quota_state(owner)
     return {
         "machines": machines,
         "pending_requests": pending_requests,
         "quota_summary": summary,
-        "creation_block": quota_problem(summary, MIN_VM_RESOURCES),
+        "quota": quota,
+        "quota_expired": quota_is_expired(quota),
+        "creation_block": quota_problem(summary, MIN_VM_RESOURCES, quota),
     }
 
 
@@ -107,8 +109,8 @@ class VirtualMachineCreateView(CabinetView):
         return self.render_form(form)
 
     def render_form(self, form):
-        _, _, summary = vm_quota_state(self.request.user)
-        blocked = None if form.is_bound else quota_problem(summary, MIN_VM_RESOURCES)
+        _, _, summary, quota = vm_quota_state(self.request.user)
+        blocked = None if form.is_bound else quota_problem(summary, MIN_VM_RESOURCES, quota)
         context = self.get_context_data(
             section="virtual-machines",
             form=form,
@@ -130,8 +132,8 @@ class VirtualMachineCreateView(CabinetView):
                 if requests.filter(submission_id=data["submission_id"]).exists():
                     return True
 
-                _, _, summary = vm_quota_state(owner)
-                problem = quota_problem(summary, resources)
+                _, _, summary, quota = vm_quota_state(owner)
+                problem = quota_problem(summary, resources, quota)
                 if problem:
                     form.add_error(None, problem)
                     return False

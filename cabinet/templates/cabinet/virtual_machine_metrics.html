@@ -14,13 +14,11 @@
         <dd class="machine-uptime">{{ machine.uptime_seconds|uptime_duration }}</dd>
     </div>
     <div>
-        <dt>Активна до</dt>
-        <dd>
-            {% if machine.active_until %}
-                <time datetime="{{ machine.active_until|date:'c' }}">{{ machine.active_until|date:"d.m.Y, H:i T" }}</time>
-            {% else %}
-                —
-            {% endif %}
+        <dt>CPU / ОЗУ</dt>
+        <dd class="machine-uptime">
+            {% if machine.cpu_usage_percent is not None %}{{ machine.cpu_usage_percent|floatformat:"1" }}%{% else %}—{% endif %}
+            /
+            {% if machine.ram_usage_percent is not None %}{{ machine.ram_usage_percent|floatformat:"1" }}%{% else %}—{% endif %}
         </dd>
     </div>
 </dl>

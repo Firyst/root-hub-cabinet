@@ -1,3 +1,5 @@
+from django.utils import timezone
+
 VM_RESOURCES = (
     ("machine_count", "ВМ", False),
     ("vcpus", "vCPU", False),
@@ -33,13 +35,18 @@ def summarize_vm_quota(machines, quota):
 def vm_quota_state(owner):
     machines = list(owner.virtual_machines.all())
     pending_requests = list(owner.virtual_machine_requests.all())
-    summary = summarize_vm_quota(
-        machines + pending_requests, getattr(owner, "virtual_machine_quota", None)
-    )
-    return machines, pending_requests, summary
+    quota = getattr(owner, "virtual_machine_quota", None)
+    summary = summarize_vm_quota(machines + pending_requests, quota)
+    return machines, pending_requests, summary, quota
 
 
-def quota_problem(summary, requested):
+def quota_is_expired(quota):
+    return bool(quota and quota.active_until and quota.active_until <= timezone.now())
+
+
+def quota_problem(summary, requested, quota):
+    if quota_is_expired(quota):
+        return "Срок действия квоты истёк."
     for resource in summary:
         limit = resource["limit"]
         if limit is None:

@@ -72,6 +72,8 @@ class VirtualMachine(models.Model):
         validators=[MinValueValidator(0)],
     )
     active_until = models.DateTimeField("активна до", blank=True, null=True)
+    cpu_usage_percent = models.FloatField("загрузка CPU, %", blank=True, null=True, editable=False)
+    ram_usage_percent = models.FloatField("использование ОЗУ, %", blank=True, null=True, editable=False)
     uptime_seconds = models.PositiveBigIntegerField("время работы, сек", blank=True, null=True, editable=False)
     proxmox_synced_at = models.DateTimeField("обновлено из Proxmox", blank=True, null=True, editable=False)
 
@@ -101,6 +103,7 @@ class VirtualMachineQuota(models.Model):
     vcpus = models.PositiveIntegerField("vCPU", blank=True, null=True)
     ram_mib = models.PositiveIntegerField("ОЗУ, МиБ", blank=True, null=True)
     disk_mib = models.PositiveIntegerField("Диск, МиБ", blank=True, null=True)
+    active_until = models.DateTimeField("активна до", blank=True, null=True)
 
     class Meta:
         verbose_name = "квота ВМ"

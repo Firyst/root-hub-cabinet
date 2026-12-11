@@ -1,6 +1,16 @@
 {% load resource_amounts %}
 <section class="quota-summary" aria-labelledby="quota-title">
-    <h2 id="quota-title">Квоты</h2>
+    <div class="quota-header">
+        <h2 id="quota-title">Квоты</h2>
+        <span class="{% if quota_expired %}quota-alert{% else %}quota-limit{% endif %}">
+            {% if quota.active_until %}
+                Активна до <time datetime="{{ quota.active_until|date:'c' }}">{{ quota.active_until|date:"d.m.Y, H:i T" }}</time>
+                {% if quota_expired %} · Срок истёк{% endif %}
+            {% else %}
+                Срок действия не задан
+            {% endif %}
+        </span>
+    </div>
     {% if pending_requests %}<p class="quota-reserved">В расход включены заявки на создание.</p>{% endif %}
     <dl class="quota-grid">
         {% for resource in summary %}

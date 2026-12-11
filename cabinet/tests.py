@@ -1,9 +1,11 @@
 import uuid
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import VirtualMachine, VirtualMachineQuota, VirtualMachineRequest
 from .proxmox import ProxmoxError
@@ -120,8 +122,6 @@ class VirtualMachineTests(TestCase):
                 "vcpus": 2,
                 "ram_mib": 2048,
                 "disk_mib": 16384,
-                "active_until_0": "2026-12-31",
-                "active_until_1": "23:59",
             },
         )
         self.assertRedirects(response, reverse("admin:cabinet_virtualmachine_changelist"))
@@ -136,7 +136,7 @@ class VirtualMachineTests(TestCase):
                 self.assertContains(page, "ID 101")
                 self.assertContains(page, "Запущена")
                 self.assertContains(page, '<dd class="machine-uptime">—</dd>', html=True)
-                self.assertContains(page, "31.12.2026, 23:59 MSK")
+                self.assertContains(page, "CPU / ОЗУ")
         self.assertContains(page, "2 ГиБ")
         self.assertContains(page, "16 ГиБ")
 
@@ -196,6 +196,8 @@ class VirtualMachineQuotaTests(TestCase):
             "virtual_machine_quota-0-vcpus": "8",
             "virtual_machine_quota-0-ram_mib": "16384",
             "virtual_machine_quota-0-disk_mib": "",
+            "virtual_machine_quota-0-active_until_0": "2099-12-31",
+            "virtual_machine_quota-0-active_until_1": "23:59",
         })
         self.assertRedirects(response, reverse("admin:accounts_user_changelist"))
         quota = VirtualMachineQuota.objects.get(owner=owner)
@@ -209,6 +211,7 @@ class VirtualMachineQuotaTests(TestCase):
         self.assertEqual(count["limit"], 0)
         self.assertFalse(count["over_limit"])
         self.assertContains(response, "Лимит не задан", count=1)
+        self.assertContains(response, "31.12.2099, 23:59 MSK")
 
 
 class VirtualMachineRequestTests(TestCase):
@@ -327,6 +330,22 @@ class VirtualMachineRequestTests(TestCase):
         self.assertEqual(VirtualMachineRequest.objects.filter(owner=self.owner).count(), 1)
 
 
+    def test_expired_quota_blocks_creation_and_renewing_restores_it(self):
+        quota = VirtualMachineQuota.objects.create(
+            owner=self.owner, active_until=timezone.now() - timedelta(hours=1)
+        )
+        overview = self.client.get(self.list_url)
+        self.assertContains(overview, "Срок истёк")
+        self.assertContains(overview, "Срок действия квоты истёк")
+        self.assertEqual(self.client.get(self.form_url).status_code, 403)
+        self.assertContains(self.client.post(self.form_url, self.request_data()), "Срок действия квоты истёк")
+        self.assertFalse(VirtualMachineRequest.objects.exists())
+
+        quota.active_until = timezone.now() + timedelta(hours=1)
+        quota.save(update_fields=["active_until"])
+        self.assertRedirects(self.client.post(self.form_url, self.request_data()), self.list_url)
+
+
 class ProxmoxLiveTests(TestCase):
     def setUp(self):
         users = get_user_model().objects
@@ -346,7 +365,7 @@ class ProxmoxLiveTests(TestCase):
                 {"type": "qemu", "vmid": 100, "node": "pve1"},
                 {"type": "qemu", "vmid": 102, "node": "pve1"},
             ],
-            "/nodes/pve1/qemu/100/status/current": {"status": "running", "qmpstatus": "paused", "uptime": 90060},
+            "/nodes/pve1/qemu/100/status/current": {"status": "running", "qmpstatus": "paused", "uptime": 90060, "cpu": 0.125, "mem": 536870912, "maxmem": 2147483648},
             "/nodes/pve1/qemu/100/config?current=1": {
                 "sockets": 2, "cores": 3, "vcpus": 4, "memory": "current=2048",
                 "ide0": "file=local:cloudinit,media=cdrom",
@@ -363,6 +382,8 @@ class ProxmoxLiveTests(TestCase):
             self.assertEqual(client.return_value.get.call_count, 3)
             self.assertContains(response, "Приостановлена")
             self.assertContains(response, "1 д 1 ч 1 мин")
+            self.assertContains(response, "12,5%")
+            self.assertContains(response, "25,0%")
             self.assertContains(response, "Proxmox")
             self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
             self.assertEqual(client.return_value.get.call_count, 3)
@@ -376,6 +397,7 @@ class ProxmoxLiveTests(TestCase):
         self.assertEqual((self.machine.owner, self.machine.name, self.machine.load_average_1m),
                          (self.owner, "Local name", 2))
         self.assertEqual(self.machine.uptime_seconds, 90060)
+        self.assertEqual((self.machine.cpu_usage_percent, self.machine.ram_usage_percent), (12.5, 25.0))
         self.assertIsNone(self.other_machine.proxmox_synced_at)
 
     def test_refresh_failure_keeps_previous_resources(self):

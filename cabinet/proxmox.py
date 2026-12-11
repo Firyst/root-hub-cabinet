@@ -5,7 +5,7 @@ import ssl
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
-from math import ceil
+from math import ceil, isfinite
 from urllib.error import URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
@@ -106,6 +106,15 @@ def _integer(value):
     return number if 0 < number <= 2_147_483_647 else None
 
 
+def _usage_percent(used, capacity):
+    if type(used) not in (int, float) or type(capacity) not in (int, float):
+        return None
+    if capacity <= 0 or used < 0:
+        return None
+    percent = 100 * (used / capacity)
+    return min(percent, 100.0) if isfinite(percent) else None
+
+
 def _snapshot(client, path):
     status = client.get(f"{path}/status/current")
     config = client.get(f"{path}/config?current=1")
@@ -140,6 +149,13 @@ def _snapshot(client, path):
     return {
         "status": state, "vcpus": vcpus, "ram_mib": ram_mib,
         "disk_mib": disk_mib, "uptime_seconds": uptime,
+        "cpu_usage_percent": (
+            None if state == VirtualMachine.Status.STOPPED else _usage_percent(status.get("cpu"), 1)
+        ),
+        "ram_usage_percent": (
+            None if state == VirtualMachine.Status.STOPPED
+            else _usage_percent(status.get("mem"), status.get("maxmem"))
+        ),
     }
 
 
