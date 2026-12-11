@@ -2,12 +2,12 @@
 {% load l10n %}
 {% block title %}{{ machine.name }}{% endblock %}
 {% block content %}
-    <section class="cabinet-section">
-        <h1>{{ machine.name }}</h1>
-        <dl class="account-profile">
-            <dt>VMID в Proxmox</dt>
-            <dd>{{ machine.vmid|unlocalize }}</dd>
-        </dl>
+    <section class="cabinet-section machine-detail">
+        <div class="machine-header">
+            <h1>{{ machine.name }}</h1>
+            <span class="machine-vmid">ID {{ machine.vmid|unlocalize }}</span>
+        </div>
+        {% include "cabinet/virtual_machine_metrics.html" with machine=machine only %}
         <a class="back-link" href="{% url 'cabinet:section' 'virtual-machines' %}">← К списку ВМ</a>
     </section>
 {% endblock %}

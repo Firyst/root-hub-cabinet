@@ -101,3 +101,40 @@ class VirtualMachineTests(TestCase):
                 self.assertIn("vmid", response.context["adminform"].form.errors)
 
         self.assertEqual(VirtualMachine.objects.filter(vmid=103).count(), 1)
+
+    def test_admin_metrics_are_shown_on_the_card_and_detail_page(self):
+        admin_user = get_user_model().objects.create_superuser(username="metrics-admin")
+        self.client.force_login(admin_user)
+        edit_url = reverse("admin:cabinet_virtualmachine_change", args=[self.first_machine.pk])
+        response = self.client.post(
+            edit_url,
+            {
+                "owner": self.first_owner.pk,
+                "name": self.first_machine.name,
+                "vmid": self.first_machine.vmid,
+                "status": VirtualMachine.Status.RUNNING,
+                "load_average_1m": "0",
+                "load_average_5m": "1.25",
+                "active_until_0": "2026-12-31",
+                "active_until_1": "23:59",
+            },
+        )
+        self.assertRedirects(response, reverse("admin:cabinet_virtualmachine_changelist"))
+
+        self.client.force_login(self.first_owner)
+        for url in (
+            reverse("cabinet:section", args=["virtual-machines"]),
+            reverse("cabinet:virtual-machine", args=[self.first_machine.pk]),
+        ):
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertContains(page, "ID 101")
+                self.assertContains(page, "Запущена")
+                self.assertContains(page, "0.00 / 1.25 / —")
+                self.assertContains(page, "31.12.2026, 23:59 MSK")
+
+        self.client.force_login(self.second_owner)
+        page = self.client.get(reverse("cabinet:section", args=["virtual-machines"]))
+        self.assertContains(page, "Неизвестен")
+        self.assertNotContains(page, "<time")
+        self.assertNotContains(page, "0.00")

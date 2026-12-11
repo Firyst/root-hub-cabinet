@@ -329,44 +329,115 @@
     overflow-wrap: anywhere;
 }
 
-.machine-list {
+.machine-grid {
     display: grid;
-    gap: 0.5rem;
-    margin: 1.3rem 0 0;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    gap: 1rem;
+    margin: 1.4rem 0 0;
     padding: 0;
     list-style: none;
 }
 
-.machine-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 0.35rem 1rem;
-    padding: 0.85rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
+.machine-card {
+    box-sizing: border-box;
+    display: block;
+    height: 100%;
+    padding: 1rem 1.1rem 0.45rem;
+    border: 1px solid var(--edge);
+    border-radius: 0.65rem;
+    background-color: #071012;
     color: var(--ink);
     text-decoration: none;
 }
 
-.machine-row:hover {
-    border-color: var(--edge);
-    background-color: #102428;
+.machine-card:hover {
+    border-color: var(--aqua);
+    background-color: #0a181a;
 }
 
-.machine-name {
-    font-weight: 700;
+.machine-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-bottom: 0.8rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.machine-header h2 {
+    min-width: 0;
+    margin: 0;
+    font-size: 1.15rem;
     overflow-wrap: anywhere;
 }
 
 .machine-vmid {
-    color: var(--muted);
+    flex-shrink: 0;
+    color: var(--aqua);
     font: 300 0.8rem/1.35 "JetBrains Mono", monospace;
     white-space: nowrap;
 }
 
-.machine-arrow {
+.machine-detail {
+    max-width: 36rem;
+}
+
+.machine-metrics {
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+.machine-metrics > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.3rem 0.75rem;
+    padding-block: 0.65rem;
+}
+
+.machine-metrics > div + div {
+    border-top: 1px solid var(--line);
+}
+
+.machine-metrics dt {
+    color: var(--muted);
+}
+
+.machine-metrics dd {
+    margin: 0;
+}
+
+.machine-periods {
+    display: block;
+    font-size: 0.75rem;
+}
+
+.machine-load {
+    font: 300 0.8rem/1.35 "JetBrains Mono", monospace;
+}
+
+.machine-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--muted);
+}
+
+.machine-status::before {
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 50%;
+    background-color: currentColor;
+    content: "";
+}
+
+.machine-status-running {
     color: var(--aqua);
+}
+
+.machine-status-paused {
+    color: #f4ca86;
 }
 
 @media (max-width: 860px) {
@@ -405,20 +476,5 @@
     .cabinet-welcome {
         background-image: linear-gradient(90deg, #081214, #08121480),
             url("../landing/images/horizon-phone.webp");
-    }
-}
-
-@media (max-width: 480px) {
-    .machine-row {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .machine-vmid {
-        grid-row: 2;
-    }
-
-    .machine-arrow {
-        grid-column: 2;
-        grid-row: 1 / span 2;
     }
 }

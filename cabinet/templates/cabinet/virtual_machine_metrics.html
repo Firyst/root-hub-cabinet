@@ -1,0 +1,26 @@
+<dl class="machine-metrics">
+    <div>
+        <dt>Статус</dt>
+        <dd class="machine-status{% if machine.status %} machine-status-{{ machine.status }}{% endif %}">{{ machine.get_status_display }}</dd>
+    </div>
+    <div>
+        <dt>Load average <span class="machine-periods">(1 / 5 / 15 мин)</span></dt>
+        <dd class="machine-load">
+            {% if machine.load_average_1m is not None or machine.load_average_5m is not None or machine.load_average_15m is not None %}
+                {{ machine.load_average_1m|floatformat:"2u"|default:"—" }} / {{ machine.load_average_5m|floatformat:"2u"|default:"—" }} / {{ machine.load_average_15m|floatformat:"2u"|default:"—" }}
+            {% else %}
+                —
+            {% endif %}
+        </dd>
+    </div>
+    <div>
+        <dt>Активна до</dt>
+        <dd>
+            {% if machine.active_until %}
+                <time datetime="{{ machine.active_until|date:'c' }}">{{ machine.active_until|date:"d.m.Y, H:i T" }}</time>
+            {% else %}
+                —
+            {% endif %}
+        </dd>
+    </div>
+</dl>

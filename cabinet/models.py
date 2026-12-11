@@ -7,6 +7,12 @@ MAX_VMID = 999_999_999
 
 
 class VirtualMachine(models.Model):
+    class Status(models.TextChoices):
+        UNKNOWN = "", "Неизвестен"
+        RUNNING = "running", "Запущена"
+        STOPPED = "stopped", "Остановлена"
+        PAUSED = "paused", "Приостановлена"
+
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -19,6 +25,35 @@ class VirtualMachine(models.Model):
         unique=True,
         validators=[MinValueValidator(MIN_VMID), MaxValueValidator(MAX_VMID)],
     )
+
+    status = models.CharField(
+        "статус", max_length=10, choices=Status.choices, blank=True, default=Status.UNKNOWN
+    )
+    load_average_1m = models.DecimalField(
+        "Load average (1 мин)",
+        max_digits=8,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(0)],
+    )
+    load_average_5m = models.DecimalField(
+        "Load average (5 мин)",
+        max_digits=8,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(0)],
+    )
+    load_average_15m = models.DecimalField(
+        "Load average (15 мин)",
+        max_digits=8,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(0)],
+    )
+    active_until = models.DateTimeField("активна до", blank=True, null=True)
 
     class Meta:
         ordering = ("vmid",)
