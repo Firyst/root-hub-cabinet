@@ -1,11 +1,12 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404
+from django.shortcuts import get_object_or_404
 from django.views.generic import TemplateView
 
 SECTIONS = {
     "virtual-machines": {
         "title": "Виртуальные машины",
-        "description": "Управление своими ВМ.",
+        "description": "Ваши ВМ и их идентификаторы.",
     },
     "chat": {
         "title": "Чат-бот",
@@ -36,6 +37,19 @@ class SectionView(CabinetView):
         if section not in SECTIONS:
             raise Http404
 
-        return super().get_context_data(
+        context = super().get_context_data(
             section=section, current_section=SECTIONS[section], **kwargs
+        )
+        if section == "virtual-machines":
+            context["machines"] = self.request.user.virtual_machines.all()
+        return context
+
+
+class VirtualMachineView(CabinetView):
+    template_name = "cabinet/virtual_machine.html"
+
+    def get_context_data(self, pk, **kwargs):
+        machine = get_object_or_404(self.request.user.virtual_machines, pk=pk)
+        return super().get_context_data(
+            section="virtual-machines", machine=machine, **kwargs
         )

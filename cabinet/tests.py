@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from .models import VirtualMachine
 from .views import SECTIONS
 
 
@@ -41,3 +42,62 @@ class CabinetAccessTests(TestCase):
             reverse("cabinet:login"),
         )
         self.assertNotIn("_auth_user_id", client.session)
+
+
+class VirtualMachineTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        users = get_user_model().objects
+        cls.first_owner = users.create_user(username="first-owner")
+        cls.second_owner = users.create_user(username="second-owner")
+        cls.first_machine = VirtualMachine.objects.create(
+            owner=cls.first_owner, name="Orchid", vmid=101
+        )
+        cls.second_machine = VirtualMachine.objects.create(
+            owner=cls.second_owner, name="Juniper", vmid=102
+        )
+
+    def test_each_owner_can_only_list_and_open_their_machines(self):
+        list_url = reverse("cabinet:section", args=["virtual-machines"])
+        owner_pairs = (
+            (self.first_owner, self.first_machine, self.second_machine),
+            (self.second_owner, self.second_machine, self.first_machine),
+        )
+        for owner, own_machine, other_machine in owner_pairs:
+            with self.subTest(owner=owner.username):
+                self.client.force_login(owner)
+                own_url = reverse("cabinet:virtual-machine", args=[own_machine.pk])
+                other_url = reverse("cabinet:virtual-machine", args=[other_machine.pk])
+
+                page = self.client.get(list_url)
+                self.assertContains(page, own_machine.name)
+                self.assertContains(page, f'href="{own_url}"')
+                self.assertNotContains(page, other_machine.name)
+                self.assertNotContains(page, other_url)
+                self.assertContains(self.client.get(own_url), str(own_machine.vmid))
+                self.assertEqual(self.client.get(other_url).status_code, 404)
+
+    def test_machine_detail_requires_login(self):
+        url = reverse("cabinet:virtual-machine", args=[self.first_machine.pk])
+        self.assertRedirects(
+            self.client.get(url), f"{reverse('cabinet:login')}?next={url}"
+        )
+
+    def test_admin_can_assign_a_machine_and_cannot_reuse_its_vmid(self):
+        admin_user = get_user_model().objects.create_superuser(username="vm-admin")
+        self.client.force_login(admin_user)
+        url = reverse("admin:cabinet_virtualmachine_add")
+        response = self.client.post(
+            url, {"owner": self.first_owner.pk, "name": "Willow", "vmid": 103}
+        )
+        self.assertRedirects(response, reverse("admin:cabinet_virtualmachine_changelist"))
+        self.assertEqual(VirtualMachine.objects.get(vmid=103).owner, self.first_owner)
+
+        for invalid_vmid in (99, 103, 1_000_000_000):
+            with self.subTest(vmid=invalid_vmid):
+                response = self.client.post(
+                    url, {"owner": self.second_owner.pk, "name": "Maple", "vmid": invalid_vmid}
+                )
+                self.assertIn("vmid", response.context["adminform"].form.errors)
+
+        self.assertEqual(VirtualMachine.objects.filter(vmid=103).count(), 1)

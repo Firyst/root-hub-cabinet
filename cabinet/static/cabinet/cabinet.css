@@ -329,6 +329,46 @@
     overflow-wrap: anywhere;
 }
 
+.machine-list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 1.3rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.machine-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.35rem 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.machine-row:hover {
+    border-color: var(--edge);
+    background-color: #102428;
+}
+
+.machine-name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.machine-vmid {
+    color: var(--muted);
+    font: 300 0.8rem/1.35 "JetBrains Mono", monospace;
+    white-space: nowrap;
+}
+
+.machine-arrow {
+    color: var(--aqua);
+}
+
 @media (max-width: 860px) {
     .cabinet-shell {
         grid-template-columns: 11rem minmax(0, 1fr);
@@ -365,5 +405,20 @@
     .cabinet-welcome {
         background-image: linear-gradient(90deg, #081214, #08121480),
             url("../landing/images/horizon-phone.webp");
+    }
+}
+
+@media (max-width: 480px) {
+    .machine-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .machine-vmid {
+        grid-row: 2;
+    }
+
+    .machine-arrow {
+        grid-column: 2;
+        grid-row: 1 / span 2;
     }
 }

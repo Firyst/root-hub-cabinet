@@ -1,0 +1,16 @@
+{% load l10n %}
+{% if machines %}
+    <ul class="machine-list">
+        {% for machine in machines %}
+            <li>
+                <a class="machine-row" href="{% url 'cabinet:virtual-machine' machine.pk %}">
+                    <span class="machine-name">{{ machine.name }}</span>
+                    <span class="machine-vmid">VMID {{ machine.vmid|unlocalize }}</span>
+                    <span class="machine-arrow" aria-hidden="true">→</span>
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p>К вашему аккаунту пока не привязаны виртуальные машины.</p>
+{% endif %}

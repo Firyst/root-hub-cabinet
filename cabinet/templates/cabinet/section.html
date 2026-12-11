@@ -3,7 +3,9 @@
 {% block content %}
     <section class="cabinet-section">
         <h1>{{ current_section.title }}</h1>
-        {% if section == "settings" %}
+        {% if section == "virtual-machines" %}
+            {% include "cabinet/virtual_machine_list.html" %}
+        {% elif section == "settings" %}
             <dl class="account-profile">
                 <dt>Логин</dt>
                 <dd>{{ user.get_username }}</dd>

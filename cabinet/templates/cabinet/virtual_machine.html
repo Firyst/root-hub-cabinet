@@ -1,0 +1,13 @@
+{% extends "cabinet/layout.html" %}
+{% load l10n %}
+{% block title %}{{ machine.name }}{% endblock %}
+{% block content %}
+    <section class="cabinet-section">
+        <h1>{{ machine.name }}</h1>
+        <dl class="account-profile">
+            <dt>VMID в Proxmox</dt>
+            <dd>{{ machine.vmid|unlocalize }}</dd>
+        </dl>
+        <a class="back-link" href="{% url 'cabinet:section' 'virtual-machines' %}">← К списку ВМ</a>
+    </section>
+{% endblock %}
