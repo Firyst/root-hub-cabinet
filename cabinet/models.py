@@ -26,6 +26,16 @@ class VirtualMachine(models.Model):
         validators=[MinValueValidator(MIN_VMID), MaxValueValidator(MAX_VMID)],
     )
 
+    vcpus = models.PositiveIntegerField(
+        "vCPU", blank=True, null=True, validators=[MinValueValidator(1)]
+    )
+    ram_mib = models.PositiveIntegerField(
+        "ОЗУ, МиБ", blank=True, null=True, validators=[MinValueValidator(1)]
+    )
+    disk_mib = models.PositiveIntegerField(
+        "Суммарный размер дисков, МиБ", blank=True, null=True
+    )
+
     status = models.CharField(
         "статус", max_length=10, choices=Status.choices, blank=True, default=Status.UNKNOWN
     )
@@ -68,3 +78,20 @@ class VirtualMachine(models.Model):
 
     def __str__(self):
         return f"{self.name} (VMID {self.vmid})"
+
+
+class VirtualMachineQuota(models.Model):
+    owner = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="virtual_machine_quota",
+        verbose_name="владелец",
+    )
+    machine_count = models.PositiveIntegerField("Количество ВМ", blank=True, null=True)
+    vcpus = models.PositiveIntegerField("vCPU", blank=True, null=True)
+    ram_mib = models.PositiveIntegerField("ОЗУ, МиБ", blank=True, null=True)
+    disk_mib = models.PositiveIntegerField("Диск, МиБ", blank=True, null=True)
+
+    class Meta:
+        verbose_name = "квота ВМ"
+        verbose_name_plural = "квоты ВМ"

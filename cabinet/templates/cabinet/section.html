@@ -4,6 +4,7 @@
     <section class="cabinet-section">
         <h1>{{ current_section.title }}</h1>
         {% if section == "virtual-machines" %}
+            {% include "cabinet/virtual_machine_quota.html" with summary=quota_summary only %}
             {% include "cabinet/virtual_machine_list.html" %}
         {% elif section == "settings" %}
             <dl class="account-profile">

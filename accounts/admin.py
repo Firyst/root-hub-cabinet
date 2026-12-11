@@ -1,6 +1,18 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
+from cabinet.models import VirtualMachineQuota
+
 from .models import User
 
-admin.site.register(User, UserAdmin)
+
+class VirtualMachineQuotaInline(admin.StackedInline):
+    model = VirtualMachineQuota
+    max_num = 1
+    extra = 1
+    fields = ("machine_count", "vcpus", "ram_mib", "disk_mib")
+
+
+@admin.register(User)
+class AccountAdmin(UserAdmin):
+    inlines = (VirtualMachineQuotaInline,)

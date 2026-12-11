@@ -1,0 +1,34 @@
+{% load resource_amounts %}
+<section class="quota-summary" aria-labelledby="quota-title">
+    <h2 id="quota-title">Квоты</h2>
+    <dl class="quota-grid">
+        {% for resource in summary %}
+            <div class="quota-item{% if resource.over_limit %} quota-over-limit{% endif %}">
+                <dt>{{ resource.label }}</dt>
+                <dd>
+                    <span class="quota-used">
+                        {% if resource.incomplete and resource.used is not None %}≥ {% endif %}
+                        {% if resource.is_storage %}
+                            {{ resource.used|storage_amount }}
+                        {% else %}
+                            {{ resource.used|default_if_none:"—" }}
+                        {% endif %}
+                    </span>
+                    {% if resource.limit is not None %}
+                        <span class="quota-limit">
+                            из {% if resource.is_storage %}{{ resource.limit|storage_amount }}{% else %}{{ resource.limit }}{% endif %}
+                        </span>
+                    {% else %}
+                        <span class="quota-limit">Лимит не задан</span>
+                    {% endif %}
+                    {% if resource.incomplete %}
+                        <span class="quota-note">Данные неполные</span>
+                    {% endif %}
+                    {% if resource.over_limit %}
+                        <span class="quota-alert">Лимит превышен</span>
+                    {% endif %}
+                </dd>
+            </div>
+        {% endfor %}
+    </dl>
+</section>

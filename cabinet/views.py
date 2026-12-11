@@ -3,6 +3,8 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.views.generic import TemplateView
 
+from .quotas import summarize_vm_quota
+
 SECTIONS = {
     "virtual-machines": {
         "title": "Виртуальные машины",
@@ -41,7 +43,12 @@ class SectionView(CabinetView):
             section=section, current_section=SECTIONS[section], **kwargs
         )
         if section == "virtual-machines":
-            context["machines"] = self.request.user.virtual_machines.all()
+            owner = self.request.user
+            machines = list(owner.virtual_machines.all())
+            context["machines"] = machines
+            context["quota_summary"] = summarize_vm_quota(
+                machines, getattr(owner, "virtual_machine_quota", None)
+            )
         return context
 
 

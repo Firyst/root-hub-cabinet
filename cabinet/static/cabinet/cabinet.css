@@ -329,6 +329,63 @@
     overflow-wrap: anywhere;
 }
 
+.quota-summary {
+    margin: 1.4rem 0 1.6rem;
+}
+
+.quota-summary h2 {
+    margin: 0 0 0.65rem;
+    font-size: 1.05rem;
+}
+
+.quota-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: 0.65rem;
+    margin: 0;
+}
+
+.quota-item {
+    min-width: 0;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background-color: #071012;
+}
+
+.quota-item dt,
+.quota-limit,
+.quota-note {
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+
+.quota-item dd {
+    margin: 0.25rem 0 0;
+    overflow-wrap: anywhere;
+}
+
+.quota-used {
+    color: var(--aqua);
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.quota-note,
+.quota-alert {
+    display: block;
+    margin-top: 0.25rem;
+}
+
+.quota-alert,
+.quota-over-limit .quota-used {
+    color: #f4ca86;
+}
+
+.quota-alert {
+    font-size: 0.8rem;
+}
+
 .machine-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
@@ -397,6 +454,10 @@
 }
 
 .machine-metrics > div + div {
+    border-top: 1px solid var(--line);
+}
+
+.machine-resources {
     border-top: 1px solid var(--line);
 }
 
@@ -476,5 +537,11 @@
     .cabinet-welcome {
         background-image: linear-gradient(90deg, #081214, #08121480),
             url("../landing/images/horizon-phone.webp");
+    }
+}
+
+@media (max-width: 480px) {
+    .quota-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

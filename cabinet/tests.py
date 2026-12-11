@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from .models import VirtualMachine
+from .models import VirtualMachine, VirtualMachineQuota
 from .views import SECTIONS
 
 
@@ -115,6 +115,9 @@ class VirtualMachineTests(TestCase):
                 "status": VirtualMachine.Status.RUNNING,
                 "load_average_1m": "0",
                 "load_average_5m": "1.25",
+                "vcpus": 2,
+                "ram_mib": 2048,
+                "disk_mib": 16384,
                 "active_until_0": "2026-12-31",
                 "active_until_1": "23:59",
             },
@@ -132,9 +135,75 @@ class VirtualMachineTests(TestCase):
                 self.assertContains(page, "Запущена")
                 self.assertContains(page, "0.00 / 1.25 / —")
                 self.assertContains(page, "31.12.2026, 23:59 MSK")
+        self.assertContains(page, "2 ГиБ")
+        self.assertContains(page, "16 ГиБ")
 
         self.client.force_login(self.second_owner)
         page = self.client.get(reverse("cabinet:section", args=["virtual-machines"]))
         self.assertContains(page, "Неизвестен")
         self.assertNotContains(page, "<time")
         self.assertNotContains(page, "0.00")
+
+
+class VirtualMachineQuotaTests(TestCase):
+    def test_usage_sums_owned_machines_and_marks_partial_totals(self):
+        users = get_user_model().objects
+        owner = users.create_user(username="quota-owner")
+        other = users.create_user(username="other-owner")
+        VirtualMachineQuota.objects.create(
+            owner=owner, machine_count=1, vcpus=6, ram_mib=1024
+        )
+        VirtualMachine.objects.create(
+            owner=owner, name="Stop", vmid=101, status=VirtualMachine.Status.STOPPED,
+            vcpus=4, ram_mib=2048,
+        )
+        VirtualMachine.objects.create(owner=owner, name="Legacy", vmid=102, vcpus=2)
+        VirtualMachine.objects.create(
+            owner=other, name="Unrelated", vmid=103, vcpus=48, ram_mib=16384, disk_mib=65536
+        )
+
+        self.client.force_login(owner)
+        response = self.client.get(reverse("cabinet:section", args=["virtual-machines"]))
+        summary = response.context["quota_summary"]
+        self.assertEqual(
+            [(row["used"], row["limit"], row["incomplete"], row["over_limit"]) for row in summary],
+            [
+                (2, 1, False, True),
+                (6, 6, False, False),
+                (2048, 1024, True, True),
+                (None, None, True, False),
+            ],
+        )
+        self.assertContains(response, "Данные неполные", count=2)
+        self.assertContains(response, "Лимит превышен", count=2)
+
+    def test_admin_sets_independent_limits_from_account_page(self):
+        users = get_user_model().objects
+        owner = users.create_user(username="quota-owner")
+        self.client.force_login(users.create_superuser(username="quota-admin"))
+        url = reverse("admin:accounts_user_change", args=[owner.pk])
+        response = self.client.post(url, {
+            "username": owner.username,
+            "is_active": "on",
+            "date_joined_0": "2026-12-11",
+            "date_joined_1": "12:00",
+            "virtual_machine_quota-TOTAL_FORMS": "1",
+            "virtual_machine_quota-INITIAL_FORMS": "0",
+            "virtual_machine_quota-0-owner": owner.pk,
+            "virtual_machine_quota-0-machine_count": "0",
+            "virtual_machine_quota-0-vcpus": "8",
+            "virtual_machine_quota-0-ram_mib": "16384",
+            "virtual_machine_quota-0-disk_mib": "",
+        })
+        self.assertRedirects(response, reverse("admin:accounts_user_changelist"))
+        quota = VirtualMachineQuota.objects.get(owner=owner)
+        self.assertEqual((quota.machine_count, quota.vcpus, quota.ram_mib, quota.disk_mib),
+                         (0, 8, 16384, None))
+
+        self.client.force_login(owner)
+        response = self.client.get(reverse("cabinet:section", args=["virtual-machines"]))
+        count, vcpus, ram, disk = response.context["quota_summary"]
+        self.assertEqual([row["used"] for row in (count, vcpus, ram, disk)], [0, 0, 0, 0])
+        self.assertEqual(count["limit"], 0)
+        self.assertFalse(count["over_limit"])
+        self.assertContains(response, "Лимит не задан", count=1)

@@ -1,5 +1,5 @@
 {% extends "cabinet/layout.html" %}
-{% load l10n %}
+{% load l10n resource_amounts %}
 {% block title %}{{ machine.name }}{% endblock %}
 {% block content %}
     <section class="cabinet-section machine-detail">
@@ -8,6 +8,20 @@
             <span class="machine-vmid">ID {{ machine.vmid|unlocalize }}</span>
         </div>
         {% include "cabinet/virtual_machine_metrics.html" with machine=machine only %}
+        <dl class="machine-metrics machine-resources" aria-label="Выделенные ресурсы">
+            <div>
+                <dt>vCPU</dt>
+                <dd>{{ machine.vcpus|default_if_none:"—" }}</dd>
+            </div>
+            <div>
+                <dt>ОЗУ</dt>
+                <dd>{{ machine.ram_mib|storage_amount }}</dd>
+            </div>
+            <div>
+                <dt>Диск</dt>
+                <dd>{{ machine.disk_mib|storage_amount }}</dd>
+            </div>
+        </dl>
         <a class="back-link" href="{% url 'cabinet:section' 'virtual-machines' %}">← К списку ВМ</a>
     </section>
 {% endblock %}
