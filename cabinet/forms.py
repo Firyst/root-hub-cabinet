@@ -1,6 +1,7 @@
 import uuid
 
 from django import forms
+from django.utils.formats import localize
 
 from .models import MIN_VM_RESOURCES, VirtualMachineRequest
 
@@ -34,6 +35,29 @@ class VirtualMachineRequestForm(forms.Form):
         widget=forms.TextInput(attrs={"placeholder": "my-vm", "spellcheck": "false"}),
         error_messages={"invalid": "Используйте латинские буквы, цифры и дефисы внутри имени."},
     )
+
+    def resource_fields(self, quota_summary):
+        quota = {resource["field"]: resource for resource in quota_summary}
+        fields = []
+        for name, resource_name, unit in (
+            ("vcpus", "vcpus", 1),
+            ("ram_gib", "ram_mib", MIB_PER_GIB),
+            ("disk_gib", "disk_mib", MIB_PER_GIB),
+        ):
+            bound_field = self[name]
+            field = bound_field.field
+            resource = quota[resource_name]
+            limit = resource["limit"]
+            if limit is None:
+                bound_field.help_text = "Без лимита"
+            elif resource["incomplete"]:
+                bound_field.help_text = "Данные неполные"
+            else:
+                available = max(0, limit - resource["used"]) // unit
+                bound_field.help_text = f"Осталось {localize(available)}"
+                field.widget.attrs["max"] = min(available, field.max_value)
+            fields.append(bound_field)
+        return fields
 
     def requested_resources(self):
         return {

@@ -15,21 +15,16 @@
                     {{ field }}
                 {% endfor %}
                 <div class="machine-spec-fields">
-                    <div class="form-field">
-                        {{ form.vcpus.label_tag }}
-                        {{ form.vcpus }}
-                        {{ form.vcpus.errors }}
-                    </div>
-                    <div class="form-field">
-                        {{ form.ram_gib.label_tag }}
-                        {{ form.ram_gib }}
-                        {{ form.ram_gib.errors }}
-                    </div>
-                    <div class="form-field">
-                        {{ form.disk_gib.label_tag }}
-                        {{ form.disk_gib }}
-                        {{ form.disk_gib.errors }}
-                    </div>
+                    {% for field in resource_fields %}
+                        <div class="form-field">
+                            {{ field.label_tag }}
+                            <div class="machine-spec-input">
+                                {{ field }}
+                                <span id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>
+                            </div>
+                            {{ field.errors }}
+                        </div>
+                    {% endfor %}
                 </div>
                 <div class="form-field">
                     {{ form.operating_system.label_tag }}
@@ -44,7 +39,7 @@
                     </div>
                     {{ form.subdomain.errors }}
                 </div>
-                <button class="hero-button hero-button-primary" type="submit">Отправить заявку</button>
+                <button class="hero-button hero-button-primary" type="submit">Создать</button>
             </form>
         {% endif %}
         <a class="back-link" href="{% url 'cabinet:section' 'virtual-machines' %}">← К списку ВМ</a>

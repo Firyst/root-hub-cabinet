@@ -304,3 +304,24 @@ class VirtualMachineRequestTests(TestCase):
         self.client.force_login(self.owner)
         self.assertFalse(VirtualMachineRequest.objects.filter(pk=pending.pk).exists())
         self.assertEqual(self.client.get(self.form_url).status_code, 200)
+
+    def test_creation_form_shows_remaining_resources_after_reservations(self):
+        VirtualMachineQuota.objects.create(
+            owner=self.owner, machine_count=4, vcpus=10, ram_mib=8192, disk_mib=65536
+        )
+        VirtualMachine.objects.create(
+            owner=self.owner, name="Existing", vmid=101, vcpus=2, ram_mib=1536, disk_mib=16384
+        )
+        VirtualMachineRequest.objects.create(
+            owner=self.owner, operating_system="debian", vcpus=3, ram_mib=2048, disk_mib=16384
+        )
+
+        for response in (
+            self.client.get(self.form_url),
+            self.client.post(self.form_url, self.request_data(ram_gib=5)),
+        ):
+            fields = response.context["resource_fields"]
+            self.assertEqual([field.field.widget.attrs["max"] for field in fields], [5, 4, 32])
+            for available in (5, 4, 32):
+                self.assertContains(response, f"Осталось {available}")
+        self.assertEqual(VirtualMachineRequest.objects.filter(owner=self.owner).count(), 1)

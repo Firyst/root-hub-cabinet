@@ -71,23 +71,26 @@ class VirtualMachineView(CabinetView):
 class VirtualMachineCreateView(CabinetView):
     template_name = "cabinet/virtual_machine_create.html"
 
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(section="virtual-machines", **kwargs)
-
     def get(self, request, *args, **kwargs):
-        _, _, summary = vm_quota_state(request.user)
-        blocked = quota_problem(summary, MIN_VM_RESOURCES)
-        return self.render_to_response(
-            self.get_context_data(form=VirtualMachineRequestForm(), blocked=blocked),
-            status=403 if blocked else 200,
-        )
+        return self.render_form(VirtualMachineRequestForm())
 
     def post(self, request, *args, **kwargs):
         form = VirtualMachineRequestForm(request.POST)
         if form.is_valid() and self.save_request(form):
             messages.success(request, "Заявка на создание ВМ сохранена.")
             return redirect("cabinet:section", section="virtual-machines")
-        return self.render_to_response(self.get_context_data(form=form))
+        return self.render_form(form)
+
+    def render_form(self, form):
+        _, _, summary = vm_quota_state(self.request.user)
+        blocked = None if form.is_bound else quota_problem(summary, MIN_VM_RESOURCES)
+        context = self.get_context_data(
+            section="virtual-machines",
+            form=form,
+            resource_fields=form.resource_fields(summary),
+            blocked=blocked,
+        )
+        return self.render_to_response(context, status=403 if blocked else 200)
 
     def save_request(self, form):
         data = form.cleaned_data
