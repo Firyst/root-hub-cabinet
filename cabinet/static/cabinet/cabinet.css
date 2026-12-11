@@ -767,7 +767,7 @@
 }
 
 .machine-console-screen {
-    min-height: 16rem;
+    height: clamp(16rem, 68svh, 52rem);
     margin-top: 0.85rem;
     overflow: hidden;
     background: #090f10;
