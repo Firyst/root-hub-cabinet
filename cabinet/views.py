@@ -10,7 +10,7 @@ from django.views.generic import TemplateView, View
 
 from .forms import VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachineRequest
-from .proxmox import refresh_virtual_machines
+from .proxmox import guest_networks, refresh_virtual_machines
 from .quotas import quota_is_expired, quota_problem, vm_quota_state
 
 SECTIONS = {
@@ -60,8 +60,11 @@ class VirtualMachineView(CabinetView):
 
     def get_context_data(self, pk, **kwargs):
         machine = get_object_or_404(self.request.user.virtual_machines, pk=pk)
+        ssh_command = (
+            f"ssh -p 4{machine.vmid}0 user@root-hub.ru" if 100 <= machine.vmid <= 999 else None
+        )
         return super().get_context_data(
-            section="virtual-machines", machine=machine, **kwargs
+            section="virtual-machines", machine=machine, ssh_command=ssh_command, **kwargs
         )
 
 
@@ -84,9 +87,11 @@ class VirtualMachineLiveView(LoginRequiredMixin, View):
         if pk is not None:
             machine = get_object_or_404(machines, pk=pk)
             updated = refresh_virtual_machines([machine])
+            machine = get_object_or_404(machines, pk=pk)
             return render(request, "cabinet/virtual_machine_snapshot.html", {
-                "machine": get_object_or_404(machines, pk=pk),
+                "machine": machine,
                 "proxmox_unavailable": not updated,
+                "guest_interfaces": guest_networks(machine) if updated else None,
             })
 
         updated = refresh_virtual_machines(machines)

@@ -17,3 +17,26 @@
         <dd>{{ machine.disk_mib|storage_amount }}</dd>
     </div>
 </dl>
+<section class="machine-connection" aria-labelledby="vm-network-title">
+    <h2 id="vm-network-title">Сетевые подключения</h2>
+    {% if guest_interfaces %}
+        <dl class="machine-metrics">
+            {% for interface in guest_interfaces %}
+                <div>
+                    <dt>{{ interface.name }}</dt>
+                    <dd>
+                        {% for address in interface.addresses %}
+                            <code>{{ address }}</code>
+                        {% empty %}
+                            —
+                        {% endfor %}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+    {% elif guest_interfaces is None %}
+        <p>Данные Guest Agent пока недоступны.</p>
+    {% else %}
+        <p>Guest Agent не сообщил о сетевых интерфейсах.</p>
+    {% endif %}
+</section>

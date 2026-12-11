@@ -718,3 +718,33 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+.machine-back-button {
+    min-width: 0;
+    margin-bottom: 1rem;
+}
+
+.machine-connection {
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--line);
+}
+
+.machine-connection h2 {
+    margin: 0 0 0.65rem;
+    font-size: 1.05rem;
+}
+
+.machine-connection p {
+    font-size: 0.85rem;
+    margin-bottom: 0.85rem;
+}
+
+.machine-connection dd code {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.machine-connection .machine-ssh-command {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.875rem;
+}

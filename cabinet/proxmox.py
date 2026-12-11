@@ -5,6 +5,7 @@ import ssl
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
+from ipaddress import ip_interface
 from math import ceil, isfinite
 from urllib.error import URLError
 from urllib.parse import quote, urlsplit
@@ -159,6 +160,15 @@ def _snapshot(client, path):
     }
 
 
+def _qemu_nodes(inventory):
+    return {
+        item["vmid"]: item["node"]
+        for item in inventory
+        if isinstance(item, dict) and item.get("type") == "qemu"
+        and isinstance(item.get("vmid"), int) and isinstance(item.get("node"), str)
+    }
+
+
 def refresh_virtual_machines(machines):
     """Update cached data and report whether every requested VM could be refreshed."""
     started = timezone.now()
@@ -177,12 +187,7 @@ def refresh_virtual_machines(machines):
     except ProxmoxError:
         return False
 
-    nodes = {
-        item["vmid"]: item["node"]
-        for item in inventory
-        if isinstance(item, dict) and item.get("type") == "qemu"
-        and isinstance(item.get("vmid"), int) and isinstance(item.get("node"), str)
-    }
+    nodes = _qemu_nodes(inventory)
 
     def read(machine):
         node = nodes.get(machine.vmid)
@@ -212,3 +217,50 @@ def refresh_virtual_machines(machines):
                     Q(proxmox_synced_at__isnull=True) | Q(proxmox_synced_at__lt=started)
                 ).update(proxmox_synced_at=started, **snapshot)
     return len(updates) == len(stale)
+
+
+def guest_networks(machine):
+    if machine.status != VirtualMachine.Status.RUNNING:
+        return None
+
+    try:
+        client = ProxmoxClient(settings.PROXMOX_API_ENV)
+        inventory = client.get("/cluster/resources?type=vm")
+        if not isinstance(inventory, list):
+            return None
+        node = _qemu_nodes(inventory).get(machine.vmid)
+        if not node:
+            return None
+        data = client.get(
+            f"/nodes/{quote(node, safe='')}/qemu/{machine.vmid}/agent/network-get-interfaces"
+        )
+    except ProxmoxError:
+        return None
+
+    if not isinstance(data, dict) or not isinstance(data.get("result"), list):
+        return None
+
+    interfaces = []
+    for entry in data["result"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            continue
+        name = entry["name"]
+        if name == "lo":
+            continue
+        addresses = []
+        entries = entry.get("ip-addresses")
+        if isinstance(entries, list):
+            for item in entries:
+                if not isinstance(item, dict):
+                    continue
+                address, prefix = item.get("ip-address"), item.get("prefix")
+                if not isinstance(address, str) or type(prefix) is not int:
+                    continue
+                try:
+                    interface = ip_interface(f"{address}/{prefix}")
+                except ValueError:
+                    continue
+                if not interface.ip.is_loopback and not interface.ip.is_unspecified:
+                    addresses.append(str(interface))
+        interfaces.append({"name": name, "addresses": addresses})
+    return interfaces

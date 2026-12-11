@@ -407,3 +407,30 @@ class ProxmoxLiveTests(TestCase):
         self.machine.refresh_from_db()
         self.assertEqual((self.machine.vcpus, self.machine.ram_mib, self.machine.disk_mib), (1, 1024, 16384))
         self.assertIsNone(self.machine.proxmox_synced_at)
+
+    def test_detail_shows_ssh_command_and_guest_agent_addresses(self):
+        self.machine.status = VirtualMachine.Status.RUNNING
+        self.machine.proxmox_synced_at = timezone.now()
+        self.machine.save(update_fields=["status", "proxmox_synced_at"])
+        detail = self.client.get(reverse("cabinet:virtual-machine", args=[self.machine.pk]))
+        self.assertContains(detail, 'value="ssh -p 41000 user@root-hub.ru"')
+        html = detail.content.decode()
+        self.assertLess(html.index(">К списку ВМ</a>"), html.index("<h1>Local name</h1>"))
+
+        with patch("cabinet.proxmox.ProxmoxClient") as client:
+            client.return_value.get.side_effect = [
+                [{"type": "qemu", "vmid": 100, "node": "pve1"}],
+                {"result": [
+                    {"name": "lo", "ip-addresses": [{"ip-address": "127.0.0.1", "prefix": 8}]},
+                    {"name": "ens18", "ip-addresses": [
+                        {"ip-address": "192.0.2.100", "prefix": 24},
+                        {"ip-address": "2001:db8::1", "prefix": 64},
+                    ]},
+                ]},
+            ]
+            response = self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
+        client.return_value.get.assert_called_with("/nodes/pve1/qemu/100/agent/network-get-interfaces")
+        self.assertContains(response, "ens18")
+        self.assertContains(response, "192.0.2.100/24")
+        self.assertContains(response, "2001:db8::1/64")
+        self.assertNotContains(response, "127.0.0.1")
