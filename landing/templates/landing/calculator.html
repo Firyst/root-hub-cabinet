@@ -1,0 +1,66 @@
+<section class="calculator-section">
+    <h2>Калькулятор Конфигураций</h2>
+    <div class="configurator">
+        <div>
+            <label for="cores"><span class="necess">*</span>Процессор:</label>
+            <div class="field_block">
+                <p><select id="cores">
+                    <option value="1">1 ядро</option>
+                    <option value="2">2 ядра</option>
+                    <option value="4">4 ядра</option>
+                    <option value="6">6 ядер</option>
+                </select></p>
+            </div>
+        </div>
+        <div>
+            <label for="ram"><span class="necess">*</span>Объем ОЗУ (ГБ):</label>
+            <div class="field_block">
+                <p><select id="ram">
+                    <option value="1">1 ГБ</option>
+                    <option value="2">2 ГБ</option>
+                    <option value="4">4 ГБ</option>
+                    <option value="8">8 ГБ</option>
+                </select></p>
+            </div>
+        </div>
+        <div>
+            <label for="storage"><span class="necess">*</span>Объем SSD (ГБ):</label>
+            <div class="field_block">
+                <p><select id="storage">
+                    <option value="16">16 ГБ</option>
+                    <option value="32">32 ГБ</option>
+                    <option value="64">64 ГБ</option>
+                    <option value="128">128 ГБ</option>
+                </select></p>
+            </div>
+        </div>
+        <div>
+            <label for="pay_period"><span class="necess">*</span>Период оплаты:</label>
+            <div class="field_block">
+                <p><select id="pay_period">
+                    <option value="1">1 месяц</option>
+                    <option value="3">3 месяца</option>
+                    <option value="6">6 месяцев</option>
+                    <option value="12">12 месяцев</option>
+                </select></p>
+            </div>
+        </div>
+        <div>
+            <label for="domen" id="domen_label">Впишите домен:</label>
+            <div class="field_block" id="domen_block">
+                <input id="domen" aria-describedby="domen_tip" type="text" placeholder="*Ваш субдомен*.root-hub">
+                <span id="domen_tip">Если вы хотите использовать свой собственный домен, укажите его здесь. Либо вы можете указать желаемый субдомен</span>
+            </div>
+        </div>
+        <div>
+            <label for="telegram"><span class="necess">*</span>Ваш телеграмм:</label>
+            <div class="field_block" id="telegram_block">
+                <input id="telegram" type="text" placeholder="@myTelegramUsername">
+            </div>
+        </div>
+    </div>
+    <p id="necess_note"><span class="necess">*</span> - обязательное для заполнения поля</p>
+    <p class="total-price">Сумма: <span id="price" class="price-text">0</span><span id="discount" class="price-text"></span> ₽ за месяц</p>
+    <button type="button" id="submit-btn">Оставить Заявку</button>
+    <p id="order-status" role="status"></p>
+</section>

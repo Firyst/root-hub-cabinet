@@ -1,0 +1,129 @@
+.calculator-section {
+    padding: 40px 20px;
+    border-top: 1px solid #274240;
+    background-color: #000d;
+    color: white;
+    text-align: center;
+}
+
+.calculator-section h2 {
+    margin: 0 0 24px;
+    font-size: clamp(1.7rem, 5vw, 2.5rem);
+}
+
+.configurator {
+    display: grid;
+    justify-content: center;
+    gap: 16px;
+}
+
+.configurator > div {
+    display: grid;
+    grid-template-columns: 160px 280px;
+    align-items: center;
+    gap: 8px 30px;
+    text-align: left;
+}
+
+.configurator label {
+    font-size: 20px;
+    white-space: nowrap;
+}
+
+.field_block p {
+    margin: 0;
+}
+
+.configurator select,
+.configurator input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 32px 6px 25px;
+    border: 1px solid #313131;
+    border-radius: 8px;
+    background-color: black;
+    color: white;
+    font-size: 18px;
+}
+
+.configurator select {
+    appearance: none;
+    background-image: url('data:image/svg+xml;charset=US-ASCII,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048"><path fill="%23ffffff" d="M2048 608h-2048l1024 1024z"/></svg>');
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 12px;
+}
+
+#domen_block {
+    position: relative;
+}
+
+#domen {
+    background-image: url("../images/icon_lupa.png");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 15px;
+}
+
+#domen_tip {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    left: 0;
+    z-index: 1;
+    visibility: hidden;
+    padding: 6px 8px;
+    border: 1px solid #aeaeae;
+    border-radius: 10px;
+    background-color: white;
+    color: black;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+#domen_block:hover #domen_tip,
+#domen_block:focus-within #domen_tip {
+    visibility: visible;
+    opacity: 1;
+}
+
+.necess {
+    color: red;
+}
+
+.total-price {
+    margin: 20px 0;
+    font-size: 1.5em;
+}
+
+.price-text {
+    color: rgb(83, 163, 163);
+    font-family: "JetBrains Mono", monospace;
+}
+
+#discount {
+    visibility: hidden;
+}
+
+#submit-btn {
+    padding: 10px 20px;
+    border: 0;
+    border-radius: 5px;
+    background-color: rgb(53, 133, 133);
+    color: white;
+    cursor: pointer;
+}
+
+#submit-btn:hover {
+    background-color: #0056b3;
+}
+
+#order-status:empty {
+    margin: 0;
+}
+
+@media (max-width: 540px) {
+    .configurator > div {
+        grid-template-columns: minmax(0, 280px);
+    }
+}
