@@ -134,7 +134,13 @@ def _snapshot(client, path):
     disk_mib = _allocated_disk_mib(config)
     if vcpus is None or ram_mib is None or disk_mib is None or disk_mib > 2_147_483_647:
         raise ProxmoxError("Неполные данные о ресурсах ВМ.")
-    return {"status": state, "vcpus": vcpus, "ram_mib": ram_mib, "disk_mib": disk_mib}
+    uptime = status.get("uptime")
+    if state == VirtualMachine.Status.STOPPED or type(uptime) is not int or not 0 <= uptime < 2 ** 63:
+        uptime = None
+    return {
+        "status": state, "vcpus": vcpus, "ram_mib": ram_mib,
+        "disk_mib": disk_mib, "uptime_seconds": uptime,
+    }
 
 
 def refresh_virtual_machines(machines):

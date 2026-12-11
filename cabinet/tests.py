@@ -117,8 +117,6 @@ class VirtualMachineTests(TestCase):
                 "name": self.first_machine.name,
                 "vmid": self.first_machine.vmid,
                 "status": VirtualMachine.Status.RUNNING,
-                "load_average_1m": "0",
-                "load_average_5m": "1.25",
                 "vcpus": 2,
                 "ram_mib": 2048,
                 "disk_mib": 16384,
@@ -137,7 +135,7 @@ class VirtualMachineTests(TestCase):
                 page = self.client.get(url)
                 self.assertContains(page, "ID 101")
                 self.assertContains(page, "Запущена")
-                self.assertContains(page, "0.00 / 1.25 / —")
+                self.assertContains(page, '<dd class="machine-uptime">—</dd>', html=True)
                 self.assertContains(page, "31.12.2026, 23:59 MSK")
         self.assertContains(page, "2 ГиБ")
         self.assertContains(page, "16 ГиБ")
@@ -348,7 +346,7 @@ class ProxmoxLiveTests(TestCase):
                 {"type": "qemu", "vmid": 100, "node": "pve1"},
                 {"type": "qemu", "vmid": 102, "node": "pve1"},
             ],
-            "/nodes/pve1/qemu/100/status/current": {"status": "running", "qmpstatus": "paused"},
+            "/nodes/pve1/qemu/100/status/current": {"status": "running", "qmpstatus": "paused", "uptime": 90060},
             "/nodes/pve1/qemu/100/config?current=1": {
                 "sockets": 2, "cores": 3, "vcpus": 4, "memory": "current=2048",
                 "ide0": "file=local:cloudinit,media=cdrom",
@@ -364,6 +362,7 @@ class ProxmoxLiveTests(TestCase):
             self.assertEqual(response.context["quota_summary"][1]["used"], 6)
             self.assertEqual(client.return_value.get.call_count, 3)
             self.assertContains(response, "Приостановлена")
+            self.assertContains(response, "1 д 1 ч 1 мин")
             self.assertContains(response, "Proxmox")
             self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
             self.assertEqual(client.return_value.get.call_count, 3)
@@ -376,6 +375,7 @@ class ProxmoxLiveTests(TestCase):
         self.assertEqual((self.machine.vcpus, self.machine.ram_mib, self.machine.disk_mib), (6, 2048, 98816))
         self.assertEqual((self.machine.owner, self.machine.name, self.machine.load_average_1m),
                          (self.owner, "Local name", 2))
+        self.assertEqual(self.machine.uptime_seconds, 90060)
         self.assertIsNone(self.other_machine.proxmox_synced_at)
 
     def test_refresh_failure_keeps_previous_resources(self):

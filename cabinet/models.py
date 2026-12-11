@@ -72,6 +72,7 @@ class VirtualMachine(models.Model):
         validators=[MinValueValidator(0)],
     )
     active_until = models.DateTimeField("активна до", blank=True, null=True)
+    uptime_seconds = models.PositiveBigIntegerField("время работы, сек", blank=True, null=True, editable=False)
     proxmox_synced_at = models.DateTimeField("обновлено из Proxmox", blank=True, null=True, editable=False)
 
     class Meta:

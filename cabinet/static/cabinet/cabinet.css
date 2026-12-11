@@ -638,12 +638,7 @@
     margin: 0;
 }
 
-.machine-periods {
-    display: block;
-    font-size: 0.75rem;
-}
-
-.machine-load {
+.machine-uptime {
     font: 300 0.8rem/1.35 "JetBrains Mono", monospace;
 }
 

@@ -6,6 +6,7 @@ from .models import VirtualMachine, VirtualMachineRequest
 @admin.register(VirtualMachine)
 class VirtualMachineAdmin(admin.ModelAdmin):
     list_display = ("name", "vmid", "owner", "status", "active_until")
+    exclude = ("load_average_1m", "load_average_5m", "load_average_15m")
     list_select_related = ("owner",)
     search_fields = ("name", "vmid__exact", "owner__username")
 

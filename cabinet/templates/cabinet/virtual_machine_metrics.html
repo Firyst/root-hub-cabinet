@@ -1,3 +1,4 @@
+{% load resource_amounts %}
 <dl class="machine-metrics">
     <div>
         <dt>Статус</dt>
@@ -9,14 +10,8 @@
         </dd>
     </div>
     <div>
-        <dt>Load average <span class="machine-periods">(1 / 5 / 15 мин)</span></dt>
-        <dd class="machine-load">
-            {% if machine.load_average_1m is not None or machine.load_average_5m is not None or machine.load_average_15m is not None %}
-                {{ machine.load_average_1m|floatformat:"2u"|default:"—" }} / {{ machine.load_average_5m|floatformat:"2u"|default:"—" }} / {{ machine.load_average_15m|floatformat:"2u"|default:"—" }}
-            {% else %}
-                —
-            {% endif %}
-        </dd>
+        <dt>Uptime</dt>
+        <dd class="machine-uptime">{{ machine.uptime_seconds|uptime_duration }}</dd>
     </div>
     <div>
         <dt>Активна до</dt>
