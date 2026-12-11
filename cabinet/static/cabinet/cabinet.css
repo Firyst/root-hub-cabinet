@@ -651,6 +651,10 @@
     font: 300 0.8rem/1.35 "JetBrains Mono", monospace;
 }
 
+.machine-status-line {
+    white-space: nowrap;
+}
+
 .machine-status {
     display: inline-flex;
     align-items: center;

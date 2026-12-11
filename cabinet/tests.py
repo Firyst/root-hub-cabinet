@@ -134,7 +134,7 @@ class VirtualMachineTests(TestCase):
             with self.subTest(url=url):
                 page = self.client.get(url)
                 self.assertContains(page, "ID 101")
-                self.assertContains(page, "Запущена")
+                self.assertContains(page, "Работает")
                 self.assertContains(page, '<dd class="machine-uptime">—</dd>', html=True)
                 self.assertContains(page, "CPU / ОЗУ")
         self.assertContains(page, "2 ГиБ")
@@ -384,7 +384,7 @@ class ProxmoxLiveTests(TestCase):
             self.assertContains(response, "1 д 1 ч 1 мин")
             self.assertContains(response, "12,5%")
             self.assertContains(response, "25,0%")
-            self.assertContains(response, "Proxmox")
+            self.assertContains(response, "(обновлено <time")
             self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
             self.assertEqual(client.return_value.get.call_count, 3)
             self.assertEqual(
