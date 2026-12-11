@@ -434,3 +434,13 @@ class ProxmoxLiveTests(TestCase):
         self.assertContains(response, "192.0.2.100/24")
         self.assertContains(response, "2001:db8::1/64")
         self.assertNotContains(response, "127.0.0.1")
+
+    def test_console_page_is_scoped_to_vm_owner(self):
+        detail = self.client.get(reverse("cabinet:virtual-machine", args=[self.machine.pk]))
+        path = reverse("cabinet:virtual-machine-console", args=[self.machine.pk])
+        self.assertContains(detail, f'href="{path}"')
+        self.assertContains(self.client.get(path), "data-console-screen")
+        self.assertEqual(
+            self.client.get(reverse("cabinet:virtual-machine-console", args=[self.other_machine.pk])).status_code,
+            404,
+        )

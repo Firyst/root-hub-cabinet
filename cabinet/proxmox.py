@@ -67,6 +67,7 @@ class ProxmoxClient:
 
         self.url = url if address.path else f"{url}/api2/json"
         self.headers = {"Authorization": f"PVEAPIToken={token}={secret}"}
+        self.ssl_context = context
         self.opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context), NoRedirect())
 
     def get(self, path):

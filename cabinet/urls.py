@@ -1,7 +1,10 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
-from .views import CabinetView, SectionView, VirtualMachineCreateView, VirtualMachineLiveView, VirtualMachineView
+from .views import (
+    CabinetView, SectionView, VirtualMachineConsoleView, VirtualMachineCreateView,
+    VirtualMachineLiveView, VirtualMachineView,
+)
 
 app_name = "cabinet"
 
@@ -12,6 +15,11 @@ urlpatterns = [
     path("virtual-machines/create/", VirtualMachineCreateView.as_view(), name="virtual-machine-create"),
     path("virtual-machines/live/", VirtualMachineLiveView.as_view(), name="virtual-machines-live"),
     path("virtual-machines/<int:pk>/live/", VirtualMachineLiveView.as_view(), name="virtual-machine-live"),
+    path(
+        "virtual-machines/<int:pk>/console/",
+        VirtualMachineConsoleView.as_view(),
+        name="virtual-machine-console",
+    ),
     path("virtual-machines/<int:pk>/", VirtualMachineView.as_view(), name="virtual-machine"),
     path("<slug:section>/", SectionView.as_view(), name="section"),
 ]

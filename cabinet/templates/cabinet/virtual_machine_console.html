@@ -1,0 +1,14 @@
+{% extends "cabinet/layout.html" %}
+{% load static %}
+{% block scripts %}
+    <script src="{% static 'cabinet/virtual_machine_console.js' %}" type="module"></script>
+{% endblock %}
+{% block title %}Консоль — {{ machine.name }}{% endblock %}
+{% block content %}
+    <a class="hero-button hero-button-secondary machine-back-button" href="{% url 'cabinet:virtual-machine' machine.pk %}">К ВМ</a>
+    <section class="cabinet-section">
+        <h1>Консоль — {{ machine.name }}</h1>
+        <p data-console-status role="status">Подключаемся…</p>
+        <div class="machine-console-screen" data-console-screen data-ws-path="{{ request.path }}ws/"></div>
+    </section>
+{% endblock %}

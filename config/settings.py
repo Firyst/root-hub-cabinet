@@ -3,6 +3,9 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PROXMOX_API_ENV = Path(os.environ.get("PROXMOX_API_ENV", BASE_DIR / ".secrets/proxmox-api.env"))
+PROXMOX_CONSOLE_ENV = Path(os.environ.get(
+    "PROXMOX_CONSOLE_ENV", BASE_DIR / ".secrets/proxmox-console.env"
+))
 
 # These settings are for the loopback development server.
 DEBUG = True

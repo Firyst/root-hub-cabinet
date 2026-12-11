@@ -68,6 +68,14 @@ class VirtualMachineView(CabinetView):
         )
 
 
+class VirtualMachineConsoleView(CabinetView):
+    template_name = "cabinet/virtual_machine_console.html"
+
+    def get_context_data(self, pk, **kwargs):
+        machine = get_object_or_404(self.request.user.virtual_machines, pk=pk)
+        return super().get_context_data(section="virtual-machines", machine=machine, **kwargs)
+
+
 def vm_overview(owner):
     machines, pending_requests, summary, quota = vm_quota_state(owner)
     return {
