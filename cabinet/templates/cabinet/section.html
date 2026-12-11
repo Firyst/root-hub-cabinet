@@ -1,0 +1,23 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}{{ current_section.title }}{% endblock %}
+{% block content %}
+    <section class="cabinet-section">
+        <h1>{{ current_section.title }}</h1>
+        {% if section == "settings" %}
+            <dl class="account-profile">
+                <dt>Логин</dt>
+                <dd>{{ user.get_username }}</dd>
+                {% if user.get_full_name %}
+                    <dt>Имя</dt>
+                    <dd>{{ user.get_full_name }}</dd>
+                {% endif %}
+                {% if user.email %}
+                    <dt>Электронная почта</dt>
+                    <dd>{{ user.email }}</dd>
+                {% endif %}
+            </dl>
+        {% else %}
+            <p>Раздел пока в разработке.</p>
+        {% endif %}
+    </section>
+{% endblock %}

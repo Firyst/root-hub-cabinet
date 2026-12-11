@@ -115,8 +115,9 @@ body {
     color: var(--muted);
 }
 
-.hero-button-secondary:disabled {
-    cursor: default;
+.hero-button-secondary:hover {
+    border-color: var(--aqua);
+    color: var(--ink);
 }
 
 .down-arrow {

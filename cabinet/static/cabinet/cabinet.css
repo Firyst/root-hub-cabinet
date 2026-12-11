@@ -1,0 +1,369 @@
+:root {
+    --panel: #0a1315;
+    --line: #233637;
+}
+
+.cabinet-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: fit-content;
+    color: var(--ink);
+    font: 300 1.25rem/1 "JetBrains Mono", monospace;
+    text-decoration: none;
+    text-shadow: 0 0 16px #4de5d67a;
+    white-space: nowrap;
+}
+
+.cabinet-brand img {
+    display: block;
+    flex-shrink: 0;
+}
+
+.login-page {
+    box-sizing: border-box;
+    display: grid;
+    min-height: 100vh;
+    min-height: 100svh;
+    place-items: center;
+    padding: 1.25rem;
+}
+
+.login-card {
+    box-sizing: border-box;
+    width: min(100%, 26rem);
+    padding: clamp(1.4rem, 5vw, 2.25rem);
+    border: 1px solid var(--edge);
+    border-radius: 0.75rem;
+    background-color: #071012f5;
+    box-shadow: 0 1.5rem 4rem #0009;
+}
+
+.login-card h1 {
+    margin: 1.35rem 0 1.5rem;
+    font-size: clamp(1.55rem, 5vw, 1.875rem);
+}
+
+.login-form,
+.form-field {
+    display: grid;
+    gap: 0.45rem;
+}
+
+.login-form {
+    gap: 1rem;
+}
+
+.form-field label {
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.form-field input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.875rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--edge);
+    border-radius: 0.375rem;
+    background-color: #04090a;
+    color: var(--ink);
+    font: inherit;
+}
+
+.login-form .hero-button {
+    margin-top: 0.25rem;
+    cursor: pointer;
+}
+
+.form-error,
+.errorlist {
+    color: #ffc0ba;
+    font-size: 0.875rem;
+}
+
+.errorlist {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+.back-link {
+    display: inline-block;
+    margin-top: 1.2rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+    text-underline-offset: 0.2em;
+}
+
+.back-link:hover {
+    color: var(--aqua);
+}
+
+.cabinet-shell {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    min-height: 100vh;
+    min-height: 100svh;
+}
+
+.cabinet-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 4.25rem;
+    padding: 0 1.5rem;
+    border-bottom: 1px solid var(--line);
+    background-color: #080f11;
+}
+
+.account-menu {
+    position: relative;
+    min-width: 0;
+}
+
+.account-menu summary {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.25rem;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    list-style: none;
+}
+
+.account-menu summary::-webkit-details-marker {
+    display: none;
+}
+
+.account-name {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.account-avatar {
+    display: grid;
+    flex: 0 0 2.25rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    place-items: center;
+    border: 1px solid var(--edge);
+    border-radius: 50%;
+    background-color: #0d282a;
+    color: var(--aqua);
+    font-weight: 700;
+}
+
+.account-actions {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    min-width: 9rem;
+    padding: 0.3rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background-color: var(--panel);
+    box-shadow: 0 0.75rem 2rem #0008;
+}
+
+.account-actions form {
+    margin: 0;
+}
+
+.account-actions a,
+.account-actions button {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    padding: 0.55rem 0.65rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.account-actions a:hover,
+.account-actions button:hover {
+    background-color: #102428;
+}
+
+.cabinet-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1.4rem 0.9rem;
+    border-right: 1px solid var(--line);
+    background-color: #080f11;
+}
+
+.cabinet-sidebar a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    border-left: 2px solid transparent;
+    border-radius: 0.35rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+    text-decoration: none;
+}
+
+.cabinet-sidebar a:hover,
+.cabinet-sidebar a[aria-current="page"] {
+    background-color: #102428;
+    color: var(--ink);
+}
+
+.cabinet-sidebar a[aria-current="page"] {
+    border-left-color: var(--aqua);
+    color: var(--aqua);
+}
+
+.cabinet-main {
+    width: min(100%, 87rem);
+    margin-inline: auto;
+    box-sizing: border-box;
+    padding: clamp(1rem, 4vw, 3.5rem);
+}
+
+.cabinet-welcome {
+    display: flex;
+    flex-direction: column;
+    justify-content: end;
+    min-height: 10rem;
+    padding: clamp(1.25rem, 4vw, 2.75rem);
+    border: 1px solid var(--edge);
+    border-radius: 0.875rem;
+    background: linear-gradient(90deg, #081214, #0812149e 60%, #08121429),
+        #081214 url("../landing/images/horizon.webp") center 61% / cover no-repeat;
+}
+
+.cabinet-welcome h1,
+.cabinet-section h1 {
+    margin: 0;
+    font-size: clamp(1.6rem, 4vw, 2.6rem);
+    overflow-wrap: anywhere;
+}
+
+.cabinet-welcome p,
+.cabinet-section p {
+    margin: 0.75rem 0 0;
+    color: var(--muted);
+    line-height: 1.65;
+}
+
+.cabinet-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.cabinet-shortcut {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: start;
+    gap: 0.45rem 0.7rem;
+    min-height: 4.75rem;
+    padding: 1.2rem;
+    border: 1px solid var(--line);
+    border-radius: 0.65rem;
+    background-color: var(--panel);
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.cabinet-shortcut:hover {
+    border-color: var(--edge);
+    background-color: #0e1c1e;
+}
+
+.cabinet-shortcut h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+}
+
+.cabinet-shortcut span {
+    color: var(--aqua);
+}
+
+.cabinet-shortcut p {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.55;
+}
+
+.cabinet-section {
+    padding: clamp(1.25rem, 4vw, 2.75rem);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background-color: var(--panel);
+}
+
+.account-profile {
+    margin: 1.3rem 0 0;
+}
+
+.account-profile dt {
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.account-profile dd {
+    margin: 0.25rem 0 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+    .cabinet-shell {
+        grid-template-columns: 11rem minmax(0, 1fr);
+    }
+
+    .cabinet-shortcuts {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 620px) {
+    .cabinet-shell {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr;
+    }
+
+    .cabinet-header {
+        min-height: 3.75rem;
+        padding: 0 1rem;
+    }
+
+    .cabinet-sidebar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 0.6rem 1rem;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .cabinet-sidebar a {
+        padding: 0 0.5rem;
+    }
+
+    .cabinet-welcome {
+        background-image: linear-gradient(90deg, #081214, #08121480),
+            url("../landing/images/horizon-phone.webp");
+    }
+}

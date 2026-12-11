@@ -1,0 +1,32 @@
+{% extends "cabinet/document.html" %}
+{% block body %}
+    <div class="cabinet-shell">
+        <header class="cabinet-header">
+            {% url 'cabinet:home' as home_url %}
+            {% include "cabinet/brand.html" with brand_url=home_url only %}
+            <details class="account-menu">
+                <summary>
+                    <span class="account-name">{{ user.get_username }}</span>
+                    <span class="account-avatar" aria-hidden="true">{{ user.get_username|slice:":1"|upper }}</span>
+                </summary>
+                <div class="account-actions">
+                    <a href="{% url 'cabinet:section' 'settings' %}">Настройки</a>
+                    <form method="post" action="{% url 'cabinet:logout' %}">
+                        {% csrf_token %}
+                        <button type="submit">Выйти</button>
+                    </form>
+                </div>
+            </details>
+        </header>
+
+        <nav class="cabinet-sidebar" aria-label="Разделы кабинета">
+            {% for slug, item in sections.items %}
+                <a href="{% url 'cabinet:section' slug %}"{% if section == slug %} aria-current="page"{% endif %}>{{ item.title }}</a>
+            {% endfor %}
+        </nav>
+
+        <main class="cabinet-main">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+{% endblock %}

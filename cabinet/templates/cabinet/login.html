@@ -1,0 +1,31 @@
+{% extends "cabinet/document.html" %}
+{% block title %}Вход в кабинет{% endblock %}
+{% block body %}
+    <div class="page-background" aria-hidden="true"></div>
+    <main class="login-page">
+        <div class="login-card">
+            {% url 'landing' as landing_url %}
+            {% include "cabinet/brand.html" with brand_url=landing_url only %}
+            <h1>Вход в кабинет</h1>
+            <form class="login-form" method="post">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="form-error" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+                <div class="form-field">
+                    <label for="{{ form.username.id_for_label }}">Логин</label>
+                    {{ form.username }}
+                    {{ form.username.errors }}
+                </div>
+                <div class="form-field">
+                    <label for="{{ form.password.id_for_label }}">Пароль</label>
+                    {{ form.password }}
+                    {{ form.password.errors }}
+                </div>
+                <input type="hidden" name="next" value="{{ next }}">
+                <button class="hero-button hero-button-primary" type="submit">Войти</button>
+            </form>
+            <a class="back-link" href="{{ landing_url }}">← На главную</a>
+        </div>
+    </main>
+{% endblock %}

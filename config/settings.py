@@ -15,6 +15,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "accounts",
+    "cabinet",
     "landing",
 ]
 
@@ -60,8 +62,13 @@ DATABASES = {
 if os.environ.get("DJANGO_USE_SQLITE") == "1":
     DATABASES["default"] = {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": BASE_DIR / "cabinet.sqlite3",
     }
+
+AUTH_USER_MODEL = "accounts.User"
+LOGIN_URL = "cabinet:login"
+LOGIN_REDIRECT_URL = "cabinet:home"
+LOGOUT_REDIRECT_URL = "cabinet:login"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"django.contrib.auth.password_validation.{validator}"}
