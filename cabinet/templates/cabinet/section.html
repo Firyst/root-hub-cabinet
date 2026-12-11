@@ -1,4 +1,10 @@
 {% extends "cabinet/layout.html" %}
+{% load static %}
+{% block scripts %}
+    {% if section == "virtual-machines" %}
+        <script src="{% static 'cabinet/virtual_machine_live.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
 {% block title %}{{ current_section.title }}{% endblock %}
 {% block content %}
     <section class="cabinet-section">
@@ -7,9 +13,9 @@
             {% for message in messages %}
                 <p class="machine-feedback" role="status">{{ message }}</p>
             {% endfor %}
-            {% include "cabinet/virtual_machine_quota.html" with summary=quota_summary pending_requests=pending_requests only %}
-            {% include "cabinet/virtual_machine_list.html" %}
-            {% include "cabinet/virtual_machine_requests.html" with pending_requests=pending_requests only %}
+            <div data-vm-live="{% url 'cabinet:virtual-machines-live' %}">
+                {% include "cabinet/virtual_machine_overview.html" %}
+            </div>
         {% elif section == "settings" %}
             <dl class="account-profile">
                 <dt>Логин</dt>

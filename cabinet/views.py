@@ -3,11 +3,14 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError, transaction
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect
-from django.views.generic import TemplateView
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
+from django.views.generic import TemplateView, View
 
 from .forms import VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachineRequest
+from .proxmox import refresh_virtual_machines
 from .quotas import quota_problem, vm_quota_state
 
 SECTIONS = {
@@ -48,13 +51,7 @@ class SectionView(CabinetView):
             section=section, current_section=SECTIONS[section], **kwargs
         )
         if section == "virtual-machines":
-            machines, pending_requests, summary = vm_quota_state(self.request.user)
-            context.update(
-                machines=machines,
-                pending_requests=pending_requests,
-                quota_summary=summary,
-                creation_block=quota_problem(summary, MIN_VM_RESOURCES),
-            )
+            context.update(vm_overview(self.request.user))
         return context
 
 
@@ -66,6 +63,34 @@ class VirtualMachineView(CabinetView):
         return super().get_context_data(
             section="virtual-machines", machine=machine, **kwargs
         )
+
+
+def vm_overview(owner):
+    machines, pending_requests, summary = vm_quota_state(owner)
+    return {
+        "machines": machines,
+        "pending_requests": pending_requests,
+        "quota_summary": summary,
+        "creation_block": quota_problem(summary, MIN_VM_RESOURCES),
+    }
+
+
+@method_decorator(never_cache, name="dispatch")
+class VirtualMachineLiveView(LoginRequiredMixin, View):
+    def get(self, request, pk=None):
+        machines = request.user.virtual_machines.all()
+        if pk is not None:
+            machine = get_object_or_404(machines, pk=pk)
+            updated = refresh_virtual_machines([machine])
+            return render(request, "cabinet/virtual_machine_snapshot.html", {
+                "machine": get_object_or_404(machines, pk=pk),
+                "proxmox_unavailable": not updated,
+            })
+
+        updated = refresh_virtual_machines(machines)
+        context = vm_overview(request.user)
+        context["proxmox_unavailable"] = not updated
+        return render(request, "cabinet/virtual_machine_overview.html", context)
 
 
 class VirtualMachineCreateView(CabinetView):

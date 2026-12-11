@@ -1,10 +1,12 @@
 import uuid
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from .models import VirtualMachine, VirtualMachineQuota, VirtualMachineRequest
+from .proxmox import ProxmoxError
 from .views import SECTIONS
 
 
@@ -325,3 +327,61 @@ class VirtualMachineRequestTests(TestCase):
             for available in (5, 4, 32):
                 self.assertContains(response, f"Осталось {available}")
         self.assertEqual(VirtualMachineRequest.objects.filter(owner=self.owner).count(), 1)
+
+
+class ProxmoxLiveTests(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.owner = users.create_user(username="live-owner")
+        other = users.create_user(username="other-live-owner")
+        self.machine = VirtualMachine.objects.create(
+            owner=self.owner, name="Local name", vmid=100, vcpus=1, ram_mib=1024,
+            disk_mib=16384, load_average_1m=2,
+        )
+        self.other_machine = VirtualMachine.objects.create(owner=other, name="Other", vmid=102)
+        self.client.force_login(self.owner)
+
+    def test_updates_only_owned_vm_resources_and_uses_them_for_quota(self):
+        VirtualMachineQuota.objects.create(owner=self.owner, vcpus=8)
+        replies = {
+            "/cluster/resources?type=vm": [
+                {"type": "qemu", "vmid": 100, "node": "pve1"},
+                {"type": "qemu", "vmid": 102, "node": "pve1"},
+            ],
+            "/nodes/pve1/qemu/100/status/current": {"status": "running", "qmpstatus": "paused"},
+            "/nodes/pve1/qemu/100/config?current=1": {
+                "sockets": 2, "cores": 3, "vcpus": 4, "memory": "current=2048",
+                "ide0": "file=local:cloudinit,media=cdrom",
+                "ide2": "local:iso/install.iso,media=cdrom,size=3G",
+                "scsi0": "local:vm-100-disk-0,size=96G",
+                "scsi1": "local:vm-100-disk-1,size=512M",
+                "unused0": "local:vm-100-disk-2,size=12G",
+            },
+        }
+        with patch("cabinet.proxmox.ProxmoxClient") as client:
+            client.return_value.get.side_effect = replies.__getitem__
+            response = self.client.get(reverse("cabinet:virtual-machines-live"))
+            self.assertEqual(response.context["quota_summary"][1]["used"], 6)
+            self.assertEqual(client.return_value.get.call_count, 3)
+            self.assertContains(response, "Приостановлена")
+            self.assertContains(response, "Proxmox")
+            self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
+            self.assertEqual(client.return_value.get.call_count, 3)
+            self.assertEqual(
+                self.client.get(reverse("cabinet:virtual-machine-live", args=[self.other_machine.pk])).status_code,
+                404,
+            )
+        self.machine.refresh_from_db()
+        self.other_machine.refresh_from_db()
+        self.assertEqual((self.machine.vcpus, self.machine.ram_mib, self.machine.disk_mib), (6, 2048, 98816))
+        self.assertEqual((self.machine.owner, self.machine.name, self.machine.load_average_1m),
+                         (self.owner, "Local name", 2))
+        self.assertIsNone(self.other_machine.proxmox_synced_at)
+
+    def test_refresh_failure_keeps_previous_resources(self):
+        with patch("cabinet.proxmox.ProxmoxClient", side_effect=ProxmoxError):
+            response = self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
+        self.assertContains(response, "Показаны последние сохранённые значения")
+        self.machine.refresh_from_db()
+        self.assertEqual((self.machine.vcpus, self.machine.ram_mib, self.machine.disk_mib), (1, 1024, 16384))
+        self.assertIsNone(self.machine.proxmox_synced_at)

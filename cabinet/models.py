@@ -72,6 +72,7 @@ class VirtualMachine(models.Model):
         validators=[MinValueValidator(0)],
     )
     active_until = models.DateTimeField("активна до", blank=True, null=True)
+    proxmox_synced_at = models.DateTimeField("обновлено из Proxmox", blank=True, null=True, editable=False)
 
     class Meta:
         ordering = ("vmid",)

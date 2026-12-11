@@ -1,0 +1,19 @@
+{% load resource_amounts %}
+{% if proxmox_unavailable %}
+    <p class="quota-alert">Не удалось обновить данные Proxmox. Показаны последние сохранённые значения.</p>
+{% endif %}
+{% include "cabinet/virtual_machine_metrics.html" with machine=machine only %}
+<dl class="machine-metrics machine-resources" aria-label="Выделенные ресурсы">
+    <div>
+        <dt>vCPU</dt>
+        <dd>{{ machine.vcpus|default_if_none:"—" }}</dd>
+    </div>
+    <div>
+        <dt>ОЗУ</dt>
+        <dd>{{ machine.ram_mib|storage_amount }}</dd>
+    </div>
+    <div>
+        <dt>Диск</dt>
+        <dd>{{ machine.disk_mib|storage_amount }}</dd>
+    </div>
+</dl>
