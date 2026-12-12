@@ -14,6 +14,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView, View
 
+from .deletion import DeletionError, request_remote_deletion
 from .forms import VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachine, VirtualMachineRequest
 from .proxmox import (
@@ -84,7 +85,7 @@ class VirtualMachineConsoleView(CabinetView):
 
     def get_context_data(self, pk, **kwargs):
         machine = get_object_or_404(self.request.user.virtual_machines, pk=pk)
-        if machine.provisioning:
+        if machine.management_blocked:
             raise Http404
         return super().get_context_data(section="virtual-machines", machine=machine, **kwargs)
 
@@ -134,10 +135,51 @@ def power_task_receipt(machine, requested_at):
     return signer.signature(f"{machine.owner_id}:{machine.pk}:{machine.vmid}:{requested_at.isoformat()}")
 
 
+class VirtualMachineDeleteView(LoginRequiredMixin, View):
+    @transaction.atomic
+    def post(self, request, pk):
+        machine = get_object_or_404(request.user.virtual_machines.select_for_update(), pk=pk)
+        detail = redirect("cabinet:virtual-machine", pk=machine.pk)
+        overview = redirect("cabinet:section", section="virtual-machines")
+        expected = f"{request.user.get_username()}-{machine.vmid}"
+        if request.POST.get("confirmation") != expected:
+            messages.error(request, "Удаление не подтверждено. Введи логин и VMID через дефис.")
+            return detail
+        if machine.deletion_requested_at is not None:
+            return overview
+        if machine.status == VirtualMachine.Status.CREATING:
+            messages.error(request, "Дождись завершения создания ВМ.")
+            return detail
+        if machine.power_requested_at and timezone.now() - machine.power_requested_at < timedelta(seconds=10):
+            messages.error(request, "Дождись завершения команды питания.")
+            return detail
+        try:
+            upid = request_remote_deletion(machine)
+        except DeletionError as error:
+            messages.error(request, str(error))
+            return detail
+        except ProxmoxError as error:
+            if getattr(error.__cause__, "code", None) == 403:
+                messages.error(request, "Proxmox отклонил запрос. Проверь право VM.Allocate у сервисного токена.")
+            else:
+                messages.error(request, "Proxmox не подтвердил удаление. Проверь состояние ВМ.")
+            return detail
+        if upid:
+            machine.deletion_requested_at = timezone.now()
+            machine.deletion_upid = upid
+            machine.deletion_failed = False
+            machine.save(update_fields=["deletion_requested_at", "deletion_upid", "deletion_failed"])
+            messages.success(request, "Proxmox принял запрос на удаление ВМ.")
+        else:
+            machine.delete()
+            messages.success(request, "ВМ уже удалена из Proxmox. Запись убрана из кабинета.")
+        return overview
+
+
 class VirtualMachinePowerView(LoginRequiredMixin, View):
     def post(self, request, pk):
         machine = get_object_or_404(request.user.virtual_machines, pk=pk)
-        if machine.provisioning:
+        if machine.management_blocked:
             return JsonResponse({"message": "ВМ ещё недоступна для управления."}, status=409)
         action = request.POST.get("action")
         if action not in POWER_ACTIONS:
@@ -147,7 +189,8 @@ class VirtualMachinePowerView(LoginRequiredMixin, View):
         machines = request.user.virtual_machines.filter(pk=machine.pk, vmid=machine.vmid)
         reserved = machines.filter(
             Q(power_requested_at__isnull=True)
-            | Q(power_requested_at__lte=now - timedelta(seconds=10))
+            | Q(power_requested_at__lte=now - timedelta(seconds=10)),
+            deletion_requested_at__isnull=True,
         ).update(power_requested_at=now, power_task_upid="", power_task_action=action, power_task_result="")
         if not reserved:
             result = ("Команда уже отправлена недавно. Проверь статус ВМ.", 409, messages.WARNING)
@@ -207,7 +250,7 @@ class VirtualMachinePowerStatusView(LoginRequiredMixin, View):
 class VirtualMachineStatisticsView(LoginRequiredMixin, View):
     def get(self, request, pk):
         machine = get_object_or_404(request.user.virtual_machines, pk=pk)
-        if machine.provisioning:
+        if machine.management_blocked:
             return JsonResponse({"points": []})
         period = request.GET.get("period", "hour")
         if period not in HISTORY_PERIODS:

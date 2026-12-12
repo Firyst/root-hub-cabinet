@@ -10,6 +10,7 @@ from math import ceil, isfinite
 from urllib.error import URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
+from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -80,6 +81,9 @@ class ProxmoxClient:
     def put(self, path, params):
         return self._request(path, method="PUT", params=params)
 
+    def delete(self, path):
+        return self._request(path, method="DELETE")
+
     def _request(self, path, *, method, params=None):
         try:
             request = Request(
@@ -136,6 +140,16 @@ def _usage_percent(used, capacity):
     return min(percent, 100.0) if isfinite(percent) else None
 
 
+def machine_uuid(config):
+    for option in (config.get("smbios1") or "").split(","):
+        if option.startswith("uuid="):
+            try:
+                return UUID(option.removeprefix("uuid="))
+            except ValueError:
+                return None
+    return None
+
+
 def _snapshot(client, path):
     status = client.get(f"{path}/status/current")
     config = client.get(f"{path}/config?current=1")
@@ -170,6 +184,7 @@ def _snapshot(client, path):
     memory_used = status.get("mem")
     return {
         "status": state,
+        "proxmox_uuid": machine_uuid(config),
         "ram_used_mib": _mib(memory_used) if state != VirtualMachine.Status.STOPPED else None, "vcpus": vcpus, "ram_mib": ram_mib,
         "disk_mib": disk_mib, "uptime_seconds": uptime,
         "cpu_usage_percent": (
@@ -196,7 +211,7 @@ def refresh_virtual_machines(machines):
     started = timezone.now()
     stale = [
         machine for machine in machines
-        if not machine.provisioning
+        if not machine.management_blocked
         and (not machine.proxmox_synced_at or started - machine.proxmox_synced_at >= REFRESH_INTERVAL)
     ]
     if not stale:
@@ -228,18 +243,26 @@ def refresh_virtual_machines(machines):
         (machine, snapshot)
         for machine, snapshot in zip(stale, snapshots, strict=True) if snapshot is not None
     ]
+    refreshed = 0
     if updates:
         with transaction.atomic():
             # Serialize resource changes with reservation checks for the same owners.
             owner_ids = {machine.owner_id for machine, _ in updates}
             list(get_user_model().objects.filter(pk__in=owner_ids).order_by("pk").select_for_update())
             for machine, snapshot in updates:
-                VirtualMachine.objects.filter(
-                    pk=machine.pk, owner_id=machine.owner_id, vmid=machine.vmid
+                identity = snapshot.pop("proxmox_uuid")
+                active = VirtualMachine.objects.filter(
+                    pk=machine.pk, owner_id=machine.owner_id, vmid=machine.vmid,
+                    deletion_requested_at__isnull=True,
                 ).filter(
                     Q(proxmox_synced_at__isnull=True) | Q(proxmox_synced_at__lt=started)
-                ).update(proxmox_synced_at=started, **snapshot)
-    return len(updates) == len(stale)
+                )
+                if identity is not None:
+                    active.filter(proxmox_uuid__isnull=True).update(proxmox_uuid=identity)
+                refreshed += active.filter(Q(proxmox_uuid__isnull=True) | Q(proxmox_uuid=identity)).update(
+                    proxmox_synced_at=started, **snapshot,
+                )
+    return refreshed == len(stale)
 
 
 def _machine_path(client, vmid):

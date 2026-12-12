@@ -89,6 +89,15 @@ class VirtualMachine(models.Model):
     uptime_seconds = models.PositiveBigIntegerField("время работы, сек", blank=True, null=True, editable=False)
     proxmox_synced_at = models.DateTimeField("обновлено из Proxmox", blank=True, null=True, editable=False)
 
+    proxmox_uuid = models.UUIDField(blank=True, null=True, editable=False)
+    deletion_requested_at = models.DateTimeField(blank=True, null=True, editable=False)
+    deletion_upid = models.CharField(max_length=512, blank=True, editable=False)
+    deletion_failed = models.BooleanField(default=False, editable=False)
+
+    @property
+    def management_blocked(self):
+        return self.provisioning or self.deletion_requested_at is not None
+
     @property
     def provisioning(self):
         return self.status in {self.Status.CREATING, self.Status.CREATE_FAILED}

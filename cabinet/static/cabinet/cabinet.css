@@ -886,6 +886,31 @@
     cursor: wait;
 }
 
+.machine-delete-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1.25rem;
+}
+
+.machine-delete-form {
+    display: grid;
+    gap: 1rem;
+}
+
+.machine-delete-button {
+    border-color: #aa625f;
+    background: #281719;
+    color: #ffe2df;
+}
+
+.machine-delete-button:hover:not(:disabled) {
+    background: #492123;
+}
+
+.machine-dialog-actions .machine-delete-button:disabled {
+    cursor: default;
+}
+
 .machine-ssh-command {
     font-family: "JetBrains Mono", monospace;
     font-size: 0.875rem;

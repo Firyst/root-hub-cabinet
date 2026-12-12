@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import VirtualMachine, VirtualMachineRequest
-from .proxmox import ProxmoxClient, ProxmoxError, _allocated_disk_mib, read_power_task, require_task
+from .proxmox import ProxmoxClient, ProxmoxError, _allocated_disk_mib, machine_uuid, read_power_task, require_task
 
 TEMPLATE_VMID = 888
 STORAGE = "local-zfs"
@@ -109,6 +109,10 @@ def provision_step(client, job):
         disk = _allocated_disk_mib({BOOT_DISK: config.get(BOOT_DISK)})
         if not disk or disk > machine.disk_mib or not config[BOOT_DISK].startswith(f"{STORAGE}:"):
             raise ProvisionError("Некорректный размер или хранилище диска клона.")
+        identity = machine_uuid(config)
+        if identity is not None and identity != machine.proxmox_uuid:
+            machine.proxmox_uuid = identity
+            machine.save(update_fields=["proxmox_uuid"])
         client.put(f"{path}/config", {
             "sockets": 1, "cores": machine.vcpus, "vcpus": machine.vcpus,
             "memory": machine.ram_mib, "balloon": 0, "onboot": 0,

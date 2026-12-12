@@ -3,7 +3,7 @@ from django.urls import path
 
 from .views import (
     CabinetView, SectionView, VirtualMachineConsoleView, VirtualMachineCreateView,
-    VirtualMachineLiveView, VirtualMachinePowerStatusView, VirtualMachinePowerView,
+    VirtualMachineDeleteView, VirtualMachineLiveView, VirtualMachinePowerStatusView, VirtualMachinePowerView,
     VirtualMachineStatisticsView, VirtualMachineView,
 )
 
@@ -26,6 +26,7 @@ urlpatterns = [
         VirtualMachineStatisticsView.as_view(),
         name="virtual-machine-statistics",
     ),
+    path("virtual-machines/<int:pk>/delete/", VirtualMachineDeleteView.as_view(), name="virtual-machine-delete"),
     path("virtual-machines/<int:pk>/power/", VirtualMachinePowerView.as_view(), name="virtual-machine-power"),
     path(
         "virtual-machines/<int:pk>/power/status/",

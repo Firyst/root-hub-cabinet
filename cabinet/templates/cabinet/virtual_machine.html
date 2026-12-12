@@ -1,9 +1,12 @@
 {% extends "cabinet/layout.html" %}
 {% load l10n static %}
 {% block scripts %}
+    {% if machine.status != "creating" and not machine.deletion_requested_at %}
+        <script src="{% static 'cabinet/virtual_machine_delete.js' %}" defer></script>
+    {% endif %}
     <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=2" defer></script>
     <script src="{% static 'cabinet/virtual_machine_statistics.js' %}" defer></script>
-    {% if not machine.provisioning %}<script src="{% static 'cabinet/virtual_machine_tools.js' %}?v=2" defer></script>{% endif %}
+    {% if not machine.management_blocked %}<script src="{% static 'cabinet/virtual_machine_tools.js' %}?v=2" defer></script>{% endif %}
 {% endblock %}
 {% block title %}{{ machine.name }}{% endblock %}
 {% block content %}
@@ -24,7 +27,7 @@
             {% include "cabinet/virtual_machine_snapshot.html" %}
         </div>
 
-        {% if not machine.provisioning %}<section class="cabinet-section machine-tools" aria-labelledby="vm-tools-title">
+        {% if not machine.management_blocked %}<section class="cabinet-section machine-tools" aria-labelledby="vm-tools-title">
             <h2 id="vm-tools-title">Инструменты</h2>
             <div class="machine-tool-actions">
                 <div class="machine-power-actions">
@@ -39,7 +42,7 @@
         </section>{% endif %}
     </div>
 
-    {% if not machine.provisioning %}
+    {% if not machine.management_blocked %}
     <dialog class="machine-dialog" aria-labelledby="vm-power-title" data-power-dialog
             data-vm-name="{{ machine.name }}" data-power-status="{% url 'cabinet:virtual-machine-power-status' machine.pk %}">
         <h2 id="vm-power-title" data-power-title>Подтвердить действие</h2>
@@ -69,4 +72,29 @@
     {% endif %}
 
     {% include "cabinet/virtual_machine_statistics.html" with machine=machine only %}
+    {% if machine.deletion_failed %}
+        <p class="quota-alert" role="status">Proxmox не подтвердил удаление. Проверь ВМ и повтори попытку.</p>
+    {% endif %}
+    {% if machine.status != "creating" and not machine.deletion_requested_at %}
+        <div class="machine-delete-actions">
+            <button class="hero-button machine-delete-button" type="button" data-show-delete>Удалить ВМ</button>
+        </div>
+        <dialog class="machine-dialog" aria-labelledby="vm-delete-title" data-delete-dialog>
+            <h2 id="vm-delete-title">Удалить ВМ «{{ machine.name }}»?</h2>
+            <p>В Proxmox будут удалены ВМ и её диски. Для подтверждения введи <code>{{ user.get_username }}-{{ machine.vmid|unlocalize }}</code>.</p>
+            <form class="machine-delete-form" method="post" action="{% url 'cabinet:virtual-machine-delete' machine.pk %}">
+                {% csrf_token %}
+                <div class="form-field">
+                    <label for="vm-delete-confirmation">Логин и VMID через дефис</label>
+                    <input id="vm-delete-confirmation" name="confirmation" type="text"
+                           maxlength="161" required autocomplete="off" autocapitalize="off" spellcheck="false"
+                           data-expected="{{ user.get_username }}-{{ machine.vmid|unlocalize }}">
+                </div>
+                <div class="machine-dialog-actions">
+                    <button class="hero-button hero-button-secondary" type="button" data-delete-cancel>Отмена</button>
+                    <button class="hero-button machine-delete-button" type="submit" data-delete-submit disabled>Удалить ВМ</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
 {% endblock %}

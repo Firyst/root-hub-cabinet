@@ -14,7 +14,7 @@ from .proxmox_console import prepare_console
 
 @database_sync_to_async
 def owned_vmid(user, pk):
-    return VirtualMachine.objects.filter(owner=user, pk=pk).exclude(
+    return VirtualMachine.objects.filter(owner=user, pk=pk, deletion_requested_at__isnull=True).exclude(
         status__in=(VirtualMachine.Status.CREATING, VirtualMachine.Status.CREATE_FAILED),
     ).values_list("vmid", flat=True).first()
 

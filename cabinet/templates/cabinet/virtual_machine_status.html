@@ -1,6 +1,12 @@
 <dd class="machine-status-line">
-    <span class="machine-status{% if machine.status %} machine-status-{{ machine.status }}{% endif %}">{% if machine.status == "running" %}Работает{% else %}{{ machine.get_status_display }}{% endif %}</span>
-    {% if machine.proxmox_synced_at %}
-        <em class="quota-limit">(обновлено <time datetime="{{ machine.proxmox_synced_at|date:'c' }}">{{ machine.proxmox_synced_at|date:"H:i" }}</time>)</em>
+    {% if machine.deletion_requested_at %}
+        <span class="machine-status">Удаление</span>
+    {% elif machine.deletion_failed %}
+        <span class="machine-status">Ошибка удаления</span>
+    {% else %}
+        <span class="machine-status{% if machine.status %} machine-status-{{ machine.status }}{% endif %}">{% if machine.status == "running" %}Работает{% else %}{{ machine.get_status_display }}{% endif %}</span>
+        {% if machine.proxmox_synced_at %}
+            <em class="quota-limit">(обновлено <time datetime="{{ machine.proxmox_synced_at|date:'c' }}">{{ machine.proxmox_synced_at|date:"H:i" }}</time>)</em>
+        {% endif %}
     {% endif %}
 </dd>
