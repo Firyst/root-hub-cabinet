@@ -1,5 +1,6 @@
 import uuid
 from datetime import timedelta
+from urllib.parse import quote
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -479,7 +480,7 @@ class ProxmoxLiveTests(TestCase):
         with patch("cabinet.proxmox.ProxmoxClient") as client:
             api = client.return_value
             api.get.return_value = [{"type": "qemu", "vmid": self.machine.vmid, "node": "pve1"}]
-            api.post.return_value = "UPID:fake-shutdown"
+            api.post.return_value = "UPID:pve1:00000001:00000001:00000001:qmshutdown:100:service@pve!power:"
             self.assertEqual(self.client.get(url).status_code, 405)
             self.assertEqual(self.client.post(foreign, {"action": "stop"}).status_code, 404)
             self.assertEqual(self.client.post(url, {"action": "reset"}).status_code, 400)
@@ -496,17 +497,63 @@ class ProxmoxLiveTests(TestCase):
              for action in ("start", "shutdown", "reboot")],
         )
 
-    def test_power_dialog_receives_confirmation_as_json(self):
-        url = reverse("cabinet:virtual-machine-power", args=[self.machine.pk])
-        with patch("cabinet.views.send_power_command") as send:
-            response = self.client.post(url, {"action": "reboot"}, HTTP_ACCEPT="application/json")
+    def test_power_dialog_checks_proxmox_task_until_completion(self):
+        submit = reverse("cabinet:virtual-machine-power", args=[self.machine.pk])
+        status = reverse("cabinet:virtual-machine-power-status", args=[self.machine.pk])
+        foreign = reverse("cabinet:virtual-machine-power-status", args=[self.other_machine.pk])
+        upid = "UPID:pve1:00000001:00000001:00000001:qmreboot:100:service@pve!power:"
+        with patch("cabinet.proxmox.ProxmoxClient") as client:
+            api = client.return_value
+            api.get.side_effect = [
+                [{"type": "qemu", "vmid": self.machine.vmid, "node": "pve1"}],
+                {"status": "running"},
+                ProxmoxError(),
+                {"status": "stopped", "exitstatus": "OK"},
+            ]
+            api.post.return_value = upid
+            response = self.client.post(submit, {"action": "reboot"}, HTTP_ACCEPT="application/json")
             self.assertEqual(response.status_code, 202)
-            self.assertEqual(
-                response.json()["message"], "Proxmox принял команду. Состояние обновится автоматически."
-            )
-            repeat = self.client.post(url, {"action": "reboot"}, HTTP_ACCEPT="application/json")
+            self.assertEqual(response.json()["message"], "Proxmox принял команду. Ждём завершения…")
+            self.assertNotIn(upid, response.content.decode())
+            task = {"task": response.json()["task"]}
+            self.assertEqual(self.client.get(foreign, task).status_code, 404)
+            self.assertEqual(self.client.get(status, {"task": upid}).status_code, 409)
+            repeat = self.client.post(submit, {"action": "reboot"}, HTTP_ACCEPT="application/json")
             self.assertEqual(repeat.status_code, 409)
-        send.assert_called_once_with(self.machine.vmid, "reboot")
+
+            self.assertEqual(self.client.get(status, task).json(), {"state": "pending"})
+            self.assertEqual(self.client.get(status, task).status_code, 502)
+            VirtualMachine.objects.filter(pk=self.machine.pk).update(proxmox_synced_at=timezone.now())
+            expected = {"state": "success", "message": "ВМ перезагружена."}
+            self.assertEqual(self.client.get(status, task).json(), expected)
+            self.machine.refresh_from_db()
+            self.assertIsNone(self.machine.proxmox_synced_at)
+            self.assertEqual(self.client.get(status, task).json(), expected)
+            api.get.assert_called_with(f"/nodes/pve1/tasks/{quote(upid, safe='')}/status")
+            self.assertEqual(api.get.call_count, 4)
+            api.post.assert_called_once_with(f"/nodes/pve1/qemu/{self.machine.vmid}/status/reboot")
+
+    def test_power_task_reports_failure_and_rejects_replaced_receipt(self):
+        submit = reverse("cabinet:virtual-machine-power", args=[self.machine.pk])
+        status = reverse("cabinet:virtual-machine-power-status", args=[self.machine.pk])
+        upid = "UPID:pve1:00000001:00000001:00000001:qmshutdown:100:service@pve!power:"
+        with patch("cabinet.views.send_power_command", return_value=upid):
+            response = self.client.post(submit, {"action": "stop"}, HTTP_ACCEPT="application/json")
+        task = {"task": response.json()["task"]}
+        with patch("cabinet.proxmox.ProxmoxClient") as client:
+            client.return_value.get.return_value = {"status": "stopped", "exitstatus": "internal details"}
+            response = self.client.get(status, task)
+        self.assertEqual(response.json()["state"], "failed")
+        self.assertNotContains(response, "internal details")
+        VirtualMachine.objects.filter(pk=self.machine.pk).update(
+            power_requested_at=timezone.now() - timedelta(seconds=11),
+        )
+        with patch("cabinet.views.send_power_command", return_value=upid):
+            response = self.client.post(submit, {"action": "stop"}, HTTP_ACCEPT="application/json")
+        self.assertEqual(response.status_code, 202)
+        with patch("cabinet.views.read_power_task") as check:
+            self.assertEqual(self.client.get(status, task).status_code, 409)
+        check.assert_not_called()
 
     def test_quota_expiry_is_shown_in_live_information(self):
         VirtualMachineQuota.objects.create(owner=self.owner, active_until=timezone.now() + timedelta(days=1))

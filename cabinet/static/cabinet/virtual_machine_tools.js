@@ -13,9 +13,11 @@ const powerForm = powerDialog.querySelector("[data-power-form]");
 const closePower = powerDialog.querySelector("[data-power-close]");
 const confirmPower = powerDialog.querySelector("[data-power-confirm]");
 let sendingPower = false;
+let displayedTask = null;
 
 document.querySelectorAll("[data-power-action]").forEach(button => {
     button.addEventListener("click", () => {
+        displayedTask = null;
         powerTitle.textContent = `${button.textContent.trim()} ВМ «${powerDialog.dataset.vmName}»?`;
         powerForm.elements.action.value = button.dataset.powerAction;
         powerResult.hidden = true;
@@ -52,9 +54,13 @@ powerForm.addEventListener("submit", async event => {
             redirect: "error",
             signal: AbortSignal.timeout(15000),
         });
-        const { message } = await response.json();
+        const { message, task } = await response.json();
         powerTitle.textContent = response.ok ? "Команда отправлена" : "Команда питания";
         powerResult.textContent = message;
+        if (response.ok && task) {
+            displayedTask = task;
+            watchPowerTask(task);
+        }
     } catch {
         powerTitle.textContent = "Команда питания";
         powerResult.textContent = "Не удалось получить ответ. Проверь статус ВМ.";
@@ -66,3 +72,46 @@ powerForm.addEventListener("submit", async event => {
         closePower.focus();
     }
 });
+
+async function watchPowerTask(task) {
+    const url = new URL(powerDialog.dataset.powerStatus, window.location.href);
+    url.searchParams.set("task", task);
+    const deadline = Date.now() + 180000;
+
+    while (Date.now() < deadline) {
+        await new Promise(resolve => window.setTimeout(resolve, 2000));
+        try {
+            const response = await fetch(url, {
+                cache: "no-store",
+                redirect: "error",
+                signal: AbortSignal.timeout(5000),
+            });
+            if (response.status === 409) {
+                const { message } = await response.json();
+                showPowerResult(task, "Команда питания", message);
+                return;
+            }
+            if (!response.ok) {
+                continue;
+            }
+            const { state, message } = await response.json();
+            if (state === "success" || state === "failed") {
+                const title = state === "success" ? "Команда выполнена" : "Ошибка команды";
+                showPowerResult(task, title, message);
+                document.dispatchEvent(new Event("vm-power-finished"));
+                return;
+            }
+        } catch {
+            // Retry temporary connection failures until the deadline.
+        }
+    }
+
+    showPowerResult(task, "Команда питания", "Пока не удалось подтвердить результат. Проверь состояние ВМ.");
+}
+
+function showPowerResult(task, title, message) {
+    if (displayedTask === task) {
+        powerTitle.textContent = title;
+        powerResult.textContent = message;
+    }
+}

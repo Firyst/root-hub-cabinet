@@ -251,9 +251,29 @@ def send_power_command(vmid, action):
     client = ProxmoxClient(settings.PROXMOX_API_ENV)
     path = _machine_path(client, vmid)
     task = client.post(f"{path}/status/{endpoint}")
-    if not isinstance(task, str) or not task.startswith("UPID:"):
+    if not isinstance(task, str) or len(task) > 512 or not _power_task_node(task):
         raise ProxmoxError("Proxmox не вернул идентификатор задачи питания.")
     return task
+
+
+def _power_task_node(upid):
+    prefix, _, parts = upid.partition(":")
+    node, separator, _ = parts.partition(":")
+    return node if prefix == "UPID" and separator and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", node) else None
+
+
+def read_power_task(upid):
+    node = _power_task_node(upid)
+    if not node:
+        raise ProxmoxError("Некорректный идентификатор задачи питания.")
+    client = ProxmoxClient(settings.PROXMOX_API_ENV)
+    task = client.get(f"/nodes/{node}/tasks/{quote(upid, safe='')}/status")
+    if isinstance(task, dict):
+        if task.get("status") == "running":
+            return "pending"
+        if task.get("status") == "stopped" and task.get("exitstatus"):
+            return "success" if task["exitstatus"] == "OK" else "failed"
+    raise ProxmoxError("Proxmox не вернул результат задачи питания.")
 
 
 def guest_state(machine):

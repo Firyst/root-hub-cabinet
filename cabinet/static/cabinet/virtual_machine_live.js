@@ -1,6 +1,16 @@
 const vmPanel = document.querySelector("[data-vm-live]");
 
+let refreshTimer;
+let refreshing = false;
+let refreshRequested = false;
+
 async function refreshVirtualMachines() {
+    window.clearTimeout(refreshTimer);
+    if (refreshing) {
+        refreshRequested = true;
+        return;
+    }
+    refreshing = true;
     if (document.visibilityState !== "hidden" && !vmPanel.contains(document.activeElement)) {
         try {
             const response = await fetch(vmPanel.dataset.vmLive, { redirect: "error", cache: "no-store" });
@@ -14,9 +24,12 @@ async function refreshVirtualMachines() {
             // Keep the last rendered data while the connection recovers.
         }
     }
-    window.setTimeout(refreshVirtualMachines, 30000);
+    refreshing = false;
+    refreshTimer = window.setTimeout(refreshVirtualMachines, refreshRequested ? 0 : 30000);
+    refreshRequested = false;
 }
 
 if (vmPanel) {
+    document.addEventListener("vm-power-finished", refreshVirtualMachines);
     refreshVirtualMachines();
 }

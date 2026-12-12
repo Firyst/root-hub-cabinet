@@ -3,11 +3,13 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.signing import Signer
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView, View
@@ -15,8 +17,8 @@ from django.views.generic import TemplateView, View
 from .forms import VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachine, VirtualMachineRequest
 from .proxmox import (
-    HISTORY_PERIODS, POWER_ACTIONS, ProxmoxError, guest_state, refresh_virtual_machines,
-    send_power_command, vm_history,
+    HISTORY_PERIODS, POWER_ACTIONS, ProxmoxError, guest_state, read_power_task,
+    refresh_virtual_machines, send_power_command, vm_history,
 )
 from .quotas import quota_is_expired, quota_problem, vm_quota_state
 
@@ -117,6 +119,18 @@ class VirtualMachineLiveView(LoginRequiredMixin, View):
         return render(request, "cabinet/virtual_machine_overview.html", context)
 
 
+POWER_SUCCESS_MESSAGES = {
+    "start": "ВМ запущена.",
+    "stop": "ВМ остановлена.",
+    "reboot": "ВМ перезагружена.",
+}
+
+
+def power_task_receipt(machine, requested_at):
+    signer = Signer(salt="cabinet.vm-power")
+    return signer.signature(f"{machine.owner_id}:{machine.pk}:{machine.vmid}:{requested_at.isoformat()}")
+
+
 class VirtualMachinePowerView(LoginRequiredMixin, View):
     def post(self, request, pk):
         machine = get_object_or_404(request.user.virtual_machines, pk=pk)
@@ -125,28 +139,65 @@ class VirtualMachinePowerView(LoginRequiredMixin, View):
             return HttpResponseBadRequest("Неизвестная команда питания.")
 
         now = timezone.now()
-        reserved = VirtualMachine.objects.filter(
-            pk=machine.pk, owner=request.user, vmid=machine.vmid
-        ).filter(
+        machines = request.user.virtual_machines.filter(pk=machine.pk, vmid=machine.vmid)
+        reserved = machines.filter(
             Q(power_requested_at__isnull=True)
             | Q(power_requested_at__lte=now - timedelta(seconds=10))
-        ).update(power_requested_at=now)
+        ).update(power_requested_at=now, power_task_upid="", power_task_action=action, power_task_result="")
         if not reserved:
             result = ("Команда уже отправлена недавно. Проверь статус ВМ.", 409, messages.WARNING)
         else:
             try:
-                send_power_command(machine.vmid, action)
+                upid = send_power_command(machine.vmid, action)
             except ProxmoxError:
                 result = ("Не удалось подтвердить приём команды Proxmox. Проверь статус ВМ.", 502, messages.ERROR)
             else:
-                VirtualMachine.objects.filter(pk=machine.pk, vmid=machine.vmid).update(proxmox_synced_at=None)
-                result = ("Proxmox принял команду. Состояние обновится автоматически.", 202, messages.SUCCESS)
+                machines.filter(power_requested_at=now).update(power_task_upid=upid, proxmox_synced_at=None)
+                result = ("Proxmox принял команду. Ждём завершения…", 202, messages.SUCCESS)
 
         message, status, level = result
         if request.headers.get("Accept") == "application/json":
-            return JsonResponse({"message": message}, status=status)
+            payload = {"message": message}
+            if status == 202:
+                payload["task"] = power_task_receipt(machine, now)
+            return JsonResponse(payload, status=status)
+        if status == 202:
+            message = "Proxmox принял команду. Состояние обновится автоматически."
         messages.add_message(request, level, message)
         return redirect("cabinet:virtual-machine", pk=machine.pk)
+
+
+@method_decorator(never_cache, name="dispatch")
+class VirtualMachinePowerStatusView(LoginRequiredMixin, View):
+    def get(self, request, pk):
+        machines = request.user.virtual_machines.filter(pk=pk)
+        machine = get_object_or_404(machines)
+        if (
+            not machine.power_task_upid or not machine.power_requested_at
+            or not constant_time_compare(
+                request.GET.get("task", ""), power_task_receipt(machine, machine.power_requested_at),
+            )
+        ):
+            return JsonResponse({"message": "Статус этой команды больше недоступен."}, status=409)
+
+        result = machine.power_task_result
+        if not result:
+            try:
+                result = read_power_task(machine.power_task_upid)
+            except ProxmoxError:
+                return JsonResponse({"message": "Не удалось проверить статус команды."}, status=502)
+            if result != "pending":
+                machines.filter(
+                    vmid=machine.vmid, power_requested_at=machine.power_requested_at, power_task_result="",
+                ).update(power_task_result=result, proxmox_synced_at=None)
+
+        if result == "pending":
+            return JsonResponse({"state": result})
+        message = (
+            POWER_SUCCESS_MESSAGES[machine.power_task_action] if result == "success"
+            else "Proxmox завершил команду с ошибкой. Проверь состояние ВМ."
+        )
+        return JsonResponse({"state": result, "message": message})
 
 
 @method_decorator(never_cache, name="dispatch")

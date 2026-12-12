@@ -39,7 +39,8 @@
         </section>
     </div>
 
-    <dialog class="machine-dialog" aria-labelledby="vm-power-title" data-power-dialog data-vm-name="{{ machine.name }}">
+    <dialog class="machine-dialog" aria-labelledby="vm-power-title" data-power-dialog
+            data-vm-name="{{ machine.name }}" data-power-status="{% url 'cabinet:virtual-machine-power-status' machine.pk %}">
         <h2 id="vm-power-title" data-power-title>Подтвердить действие</h2>
         <p data-power-result role="status" hidden></p>
         <form class="machine-dialog-actions" method="post" action="{% url 'cabinet:virtual-machine-power' machine.pk %}" data-power-form>

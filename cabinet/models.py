@@ -80,6 +80,9 @@ class VirtualMachine(models.Model):
     ram_usage_percent = models.FloatField("использование ОЗУ, %", blank=True, null=True, editable=False)
     ram_used_mib = models.PositiveIntegerField("занято ОЗУ, МиБ", blank=True, null=True, editable=False)
     power_requested_at = models.DateTimeField("команда питания отправлена", blank=True, null=True, editable=False)
+    power_task_upid = models.CharField(max_length=512, blank=True, editable=False)
+    power_task_action = models.CharField(max_length=8, blank=True, editable=False)
+    power_task_result = models.CharField(max_length=8, blank=True, editable=False)
     uptime_seconds = models.PositiveBigIntegerField("время работы, сек", blank=True, null=True, editable=False)
     proxmox_synced_at = models.DateTimeField("обновлено из Proxmox", blank=True, null=True, editable=False)
 
