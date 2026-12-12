@@ -401,8 +401,11 @@ class ProxmoxLiveTests(TestCase):
             self.assertContains(response, "1 д 1 ч 1 мин")
             self.assertContains(response, "12,5%")
             self.assertContains(response, "25,0%")
-            self.assertContains(response, "(обновлено <time")
-            self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
+            self.assertContains(response, 'class="machine-list-updated"', count=1)
+            self.assertContains(response, "(обновлено <time", count=1)
+            detail = self.client.get(reverse("cabinet:virtual-machine-live", args=[self.machine.pk]))
+            self.assertContains(detail, "(обновлено <time", count=1)
+            self.assertNotContains(detail, 'class="machine-list-updated"')
             self.assertEqual(client.return_value.get.call_count, 3)
             self.assertEqual(
                 self.client.get(reverse("cabinet:virtual-machine-live", args=[self.other_machine.pk])).status_code,

@@ -94,6 +94,10 @@ def vm_overview(owner):
     machines, pending_requests, summary, quota = vm_quota_state(owner)
     return {
         "machines": machines,
+        "machines_synced_at": max(
+            (machine.proxmox_synced_at for machine in machines if machine.proxmox_synced_at),
+            default=None,
+        ),
         "pending_requests": pending_requests,
         "quota_summary": summary,
         "quota": quota,

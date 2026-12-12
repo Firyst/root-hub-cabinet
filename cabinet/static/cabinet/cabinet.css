@@ -573,6 +573,14 @@
     list-style: none;
 }
 
+.machine-list-updated {
+    margin-top: 1rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-style: italic;
+    text-align: end;
+}
+
 .machine-card {
     box-sizing: border-box;
     display: block;
