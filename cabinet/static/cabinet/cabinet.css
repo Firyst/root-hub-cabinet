@@ -810,8 +810,20 @@
 
 .machine-tool-actions .hero-button {
     min-width: 0;
+    justify-content: flex-start;
     padding-inline: 0.75rem;
-    text-align: center;
+    text-align: start;
+}
+
+.machine-tool-icon {
+    flex: 0 0 1.125rem;
+    width: 1.125rem;
+    height: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 .machine-tool-actions button:disabled {

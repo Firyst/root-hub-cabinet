@@ -31,14 +31,47 @@
         {% if not machine.management_blocked %}<section class="cabinet-section machine-tools" aria-labelledby="vm-tools-title">
             <h2 id="vm-tools-title">Инструменты</h2>
             <div class="machine-tool-actions">
+                <a class="hero-button hero-button-primary" href="{% url 'cabinet:virtual-machine-console' machine.pk %}">
+                    <svg class="machine-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="2"/>
+                        <path d="m7 9 3 3-3 3m6 0h4"/>
+                    </svg>
+                    Открыть консоль
+                </a>
                 <div class="machine-power-actions">
-                    <button class="hero-button hero-button-secondary" type="button" data-power-action="start">Запустить</button>
-                    <button class="hero-button hero-button-secondary" type="button" data-power-action="stop">Остановить</button>
-                    <button class="hero-button hero-button-secondary" type="button" data-power-action="reboot">Перезагрузить</button>
+                    <button class="hero-button hero-button-secondary" type="button" data-power-action="start">
+                        <svg class="machine-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="m8 5 12 7-12 7z"/>
+                        </svg>
+                        Запустить
+                    </button>
+                    <button class="hero-button hero-button-secondary" type="button" data-power-action="stop">
+                        <svg class="machine-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="6" y="6" width="12" height="12" rx="2"/>
+                        </svg>
+                        Остановить
+                    </button>
+                    <button class="hero-button hero-button-secondary" type="button" data-power-action="reboot">
+                        <svg class="machine-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M20 4v5h-5m5 0a8 8 0 1 0 .2 5"/>
+                        </svg>
+                        Перезагрузить
+                    </button>
                 </div>
-                <a class="hero-button hero-button-primary" href="{% url 'cabinet:virtual-machine-console' machine.pk %}">Открыть консоль</a>
-                <button class="hero-button hero-button-secondary" type="button" data-show-ssh>Показать команду SSH</button>
-                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:virtual-machine-change' machine.pk %}">Изменить конфигурацию</a>
+                <button class="hero-button hero-button-secondary" type="button" data-show-ssh>
+                    <svg class="machine-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="8" cy="8" r="4"/>
+                        <path d="m11 11 8 8m-4-4 2-2m0 4 2-2"/>
+                    </svg>
+                    Показать команду SSH
+                </button>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:virtual-machine-change' machine.pk %}">
+                    <svg class="machine-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 7h6m4 0h6M4 12h2m4 0h10M4 17h10m4 0h2"/>
+                        <path d="M10 5v4m-4 1v4m8 1v4"/>
+                    </svg>
+                    Изменить конфигурацию
+                </a>
             </div>
         </section>{% endif %}
     </div>
