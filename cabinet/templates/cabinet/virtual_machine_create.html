@@ -1,7 +1,7 @@
 {% extends "cabinet/layout.html" %}
 {% load static %}
 {% block scripts %}
-    {% if confirm %}<script defer src="{% static 'cabinet/virtual_machine_create.js' %}"></script>{% endif %}
+    {% if confirm %}<script defer src="{% static 'cabinet/virtual_machine_create.js' %}?v=2"></script>{% endif %}
 {% endblock %}
 {% block title %}Создать ВМ{% endblock %}
 {% block content %}
@@ -38,6 +38,11 @@
                     {{ form.operating_system.label_tag }}
                     {{ form.operating_system }}
                     {{ form.operating_system.errors }}
+                </div>
+                <div class="form-field">
+                    <label for="{{ form.ssh_public_key.id_for_label }}">Публичный SSH-ключ (необязательно)</label>
+                    {{ form.ssh_public_key }}
+                    {{ form.ssh_public_key.errors }}
                 </div>
                 <button class="hero-button hero-button-primary" type="submit">Создать</button>
             </form>

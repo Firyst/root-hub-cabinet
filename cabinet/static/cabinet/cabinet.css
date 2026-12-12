@@ -678,11 +678,14 @@
     content: "";
 }
 
-.machine-status-running {
+.machine-status-running,
+.machine-status-initialization-ready {
     color: var(--aqua);
 }
 
-.machine-status-paused {
+.machine-status-paused,
+.machine-status-initialization-pending,
+.machine-status-initialization-unknown {
     color: #f4ca86;
 }
 

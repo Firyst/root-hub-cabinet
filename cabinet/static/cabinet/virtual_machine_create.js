@@ -1,1 +1,1 @@
-document.querySelector("[data-create-confirmation]").showModal();
+document.querySelector("[data-create-confirmation], [data-change-confirmation]").showModal();

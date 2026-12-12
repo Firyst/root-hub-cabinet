@@ -15,14 +15,15 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView, View
 
 from .deletion import DeletionError, request_remote_deletion
-from .forms import VirtualMachineRequestForm
-from .models import MIN_VM_RESOURCES, VirtualMachine, VirtualMachineRequest
+from .forms import VirtualMachineChangeForm, VirtualMachineRequestForm
+from .models import MIN_VM_RESOURCES, VirtualMachine, VirtualMachineChange, VirtualMachineRequest
 from .proxmox import (
     HISTORY_PERIODS, POWER_ACTIONS, ProxmoxError, guest_state, read_power_task,
     refresh_virtual_machines, send_power_command, vm_history,
 )
 from .provisioning import GUEST_LOGIN, VM_IDS, ProvisionError, new_password, provision_target
 from .quotas import quota_is_expired, quota_problem, vm_quota_state
+from .reconfiguration import FIELDS
 
 SECTIONS = {
     "virtual-machines": {
@@ -109,7 +110,7 @@ def vm_overview(owner):
 @method_decorator(never_cache, name="dispatch")
 class VirtualMachineLiveView(LoginRequiredMixin, View):
     def get(self, request, pk=None):
-        machines = request.user.virtual_machines.all()
+        machines = request.user.virtual_machines.select_related("configuration_change")
         if pk is not None:
             machine = get_object_or_404(machines, pk=pk)
             updated = refresh_virtual_machines([machine])
@@ -151,6 +152,9 @@ class VirtualMachineDeleteView(LoginRequiredMixin, View):
             return detail
         if machine.deletion_requested_at is not None:
             return overview
+        if machine.changing_configuration:
+            messages.error(request, "Дождись изменения конфигурации.")
+            return detail
         if machine.status == VirtualMachine.Status.CREATING:
             messages.error(request, "Дождись завершения создания ВМ.")
             return detail
@@ -181,8 +185,9 @@ class VirtualMachineDeleteView(LoginRequiredMixin, View):
 
 
 class VirtualMachinePowerView(LoginRequiredMixin, View):
+    @transaction.atomic
     def post(self, request, pk):
-        machine = get_object_or_404(request.user.virtual_machines, pk=pk)
+        machine = get_object_or_404(request.user.virtual_machines.select_for_update(), pk=pk)
         if machine.management_blocked:
             return JsonResponse({"message": "ВМ ещё недоступна для управления."}, status=409)
         action = request.POST.get("action")
@@ -264,6 +269,66 @@ class VirtualMachineStatisticsView(LoginRequiredMixin, View):
         except ProxmoxError:
             return JsonResponse({"error": "Не удалось загрузить статистику Proxmox."}, status=502)
         return JsonResponse({"points": points})
+
+
+@method_decorator(never_cache, name="dispatch")
+class VirtualMachineChangeView(CabinetView):
+    template_name = "cabinet/virtual_machine_change.html"
+
+    def get(self, request, pk):
+        machine = get_object_or_404(request.user.virtual_machines, pk=pk)
+        refresh_virtual_machines([machine])
+        machine = get_object_or_404(request.user.virtual_machines, pk=pk)
+        return self.render_form(machine, VirtualMachineChangeForm(initial={
+            field: getattr(machine, field) for field in FIELDS
+        }), blocked=self.block_reason(machine))
+
+    @transaction.atomic
+    def post(self, request, pk):
+        owner = get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        machine = get_object_or_404(owner.virtual_machines.select_for_update(), pk=pk)
+        form = VirtualMachineChangeForm(request.POST)
+        blocked = self.block_reason(machine)
+        if blocked or not form.is_valid():
+            return self.render_form(machine, form, blocked=blocked)
+
+        data = form.cleaned_data
+        if data["disk_mib"] < machine.disk_mib:
+            form.add_error("disk_mib", "Диск можно только увеличить.")
+            return self.render_form(machine, form)
+        delta = {field: max(0, data[field] - getattr(machine, field)) for field in FIELDS}
+        _, _, summary, quota = vm_quota_state(owner)
+        problem = quota_problem(summary, {"machine_count": 0, **delta}, quota, increases_only=True)
+        if problem:
+            form.add_error(None, problem)
+        if not form.errors and all(data[field] == getattr(machine, field) for field in FIELDS):
+            form.add_error(None, "Конфигурация не изменилась.")
+        if form.errors:
+            return self.render_form(machine, form)
+        if request.POST.get("confirmed") != "1":
+            return self.render_form(machine, form, confirm=True)
+        VirtualMachineChange.objects.update_or_create(machine=machine, defaults={
+            **data, "owner": owner, "pending": True, "task_upid": "", "reconcile": False,
+            "error": "", "requested_at": timezone.now(),
+        })
+        messages.success(request, "Изменение конфигурации поставлено в очередь.")
+        return redirect("cabinet:virtual-machine", pk=machine.pk)
+
+    def block_reason(self, machine):
+        if machine.management_blocked:
+            return "Дождись завершения текущей операции с ВМ."
+        if machine.power_requested_at and timezone.now() - machine.power_requested_at < timedelta(seconds=10):
+            return "Дождись завершения команды питания."
+        if machine.status != VirtualMachine.Status.STOPPED:
+            return "Сначала останови ВМ."
+        if not machine.proxmox_uuid or any(getattr(machine, field) is None for field in FIELDS):
+            return "Кабинет ещё не получил конфигурацию этой ВМ из Proxmox."
+        return None
+
+    def render_form(self, machine, form, *, confirm=False, blocked=None):
+        return self.render_to_response(self.get_context_data(
+            section="virtual-machines", machine=machine, form=form, confirm=confirm, blocked=blocked,
+        ), status=409 if blocked else 200)
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -351,7 +416,8 @@ class VirtualMachineCreateView(CabinetView):
                 continue
             requests.create(
                 machine=machine, stage=VirtualMachineRequest.Stage.QUEUED, node=node, password_hash=password_hash,
-                operating_system=data["operating_system"], submission_id=data["submission_id"], **specs,
+                operating_system=data["operating_system"], submission_id=data["submission_id"],
+                ssh_public_key=data["ssh_public_key"], **specs,
             )
             return machine
         raise ProvisionError("Все VMID от 101 до 199 заняты.")

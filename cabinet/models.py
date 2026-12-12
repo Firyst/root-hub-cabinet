@@ -3,6 +3,7 @@ import uuid
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
+from django.utils import timezone
 
 MIN_VMID = 100
 MAX_VMID = 999_999_999
@@ -22,6 +23,15 @@ class VirtualMachine(models.Model):
         PAUSED = "paused", "Приостановлена"
         CREATING = "creating", "Создание"
         CREATE_FAILED = "failed", "Ошибка создания"
+
+    class Initialization(models.TextChoices):
+        PENDING = "pending", "Настраивается"
+        READY = "ready", "Готова"
+        FAILED = "failed", "Ошибка настройки ОС"
+        UNKNOWN = "unknown", "Готовность не подтверждена"
+
+    initialization = models.CharField(max_length=8, choices=Initialization.choices, blank=True, editable=False)
+    initialization_started_at = models.DateTimeField(blank=True, null=True, editable=False)
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -95,8 +105,13 @@ class VirtualMachine(models.Model):
     deletion_failed = models.BooleanField(default=False, editable=False)
 
     @property
+    def changing_configuration(self):
+        change = getattr(self, "configuration_change", None)
+        return change is not None and change.pending
+
+    @property
     def management_blocked(self):
-        return self.provisioning or self.deletion_requested_at is not None
+        return self.provisioning or self.deletion_requested_at is not None or self.changing_configuration
 
     @property
     def provisioning(self):
@@ -166,6 +181,7 @@ class VirtualMachineRequest(models.Model):
     node = models.CharField(max_length=64, blank=True, editable=False)
     task_upid = models.CharField(max_length=512, blank=True, editable=False)
     password_hash = models.CharField(max_length=128, blank=True, editable=False)
+    ssh_public_key = models.CharField(max_length=4096, blank=True, editable=False)
     vcpus = models.PositiveIntegerField(
         "vCPU", validators=[MinValueValidator(MIN_VM_RESOURCES["vcpus"])]
     )
@@ -191,3 +207,16 @@ class VirtualMachineRequest(models.Model):
 
     def __str__(self):
         return f"Заявка №{self.pk} · {self.get_operating_system_display()}"
+
+
+class VirtualMachineChange(models.Model):
+    machine = models.OneToOneField(VirtualMachine, on_delete=models.CASCADE, related_name="configuration_change")
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    vcpus = models.PositiveIntegerField()
+    ram_mib = models.PositiveIntegerField()
+    disk_mib = models.PositiveIntegerField()
+    pending = models.BooleanField(default=True)
+    task_upid = models.CharField(max_length=512, blank=True)
+    reconcile = models.BooleanField(default=False)
+    error = models.CharField(max_length=200, blank=True)
+    requested_at = models.DateTimeField(default=timezone.now)

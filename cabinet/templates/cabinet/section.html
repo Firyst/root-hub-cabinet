@@ -2,7 +2,7 @@
 {% load static %}
 {% block scripts %}
     {% if section == "virtual-machines" %}
-        <script src="{% static 'cabinet/virtual_machine_live.js' %}" defer></script>
+        <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=3" defer></script>
     {% endif %}
 {% endblock %}
 {% block title %}{{ current_section.title }}{% endblock %}

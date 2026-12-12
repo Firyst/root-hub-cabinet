@@ -16,7 +16,7 @@ from .proxmox_console import prepare_console
 def owned_vmid(user, pk):
     return VirtualMachine.objects.filter(owner=user, pk=pk, deletion_requested_at__isnull=True).exclude(
         status__in=(VirtualMachine.Status.CREATING, VirtualMachine.Status.CREATE_FAILED),
-    ).values_list("vmid", flat=True).first()
+    ).exclude(configuration_change__pending=True).values_list("vmid", flat=True).first()
 
 
 class VirtualMachineConsole(AsyncWebsocketConsumer):

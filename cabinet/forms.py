@@ -1,3 +1,5 @@
+import base64
+import binascii
 import uuid
 
 from django import forms
@@ -34,6 +36,29 @@ class VirtualMachineRequestForm(forms.Form):
         error_messages={"invalid": "Начните с латинской буквы. Допустимы латиница, цифры и дефисы внутри названия."},
     )
 
+    ssh_public_key = forms.CharField(
+        label="Публичный SSH-ключ", max_length=4096, required=False,
+        widget=forms.TextInput(attrs={"placeholder": "ssh-ed25519 AAAA…", "spellcheck": "false"}),
+    )
+
+    def clean_ssh_public_key(self):
+        key = self.cleaned_data["ssh_public_key"]
+        if not key:
+            return ""
+        parts = key.split(maxsplit=2)
+        valid_types = {"ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"}
+        if len(parts) >= 2 and parts[0] in valid_types and len(key.splitlines()) == 1:
+            try:
+                data = base64.b64decode(parts[1], validate=True)
+            except (binascii.Error, ValueError):
+                pass
+            else:
+                kind = parts[0].encode()
+                prefix = len(kind).to_bytes(4, "big") + kind
+                if data.startswith(prefix) and len(data) >= len(prefix) + 8:
+                    return f"{parts[0]} {parts[1]}"
+        raise forms.ValidationError("Вставь одну строку из публичного файла .pub в формате OpenSSH.")
+
     def clean_name(self):
         return self.cleaned_data["name"].lower()
 
@@ -67,3 +92,9 @@ class VirtualMachineRequestForm(forms.Form):
             "ram_mib": self.cleaned_data["ram_gib"] * MIB_PER_GIB,
             "disk_mib": self.cleaned_data["disk_gib"] * MIB_PER_GIB,
         }
+
+
+class VirtualMachineChangeForm(forms.Form):
+    vcpus = forms.IntegerField(label="vCPU", min_value=1, max_value=MAX_INTEGER)
+    ram_mib = forms.IntegerField(label="ОЗУ, МиБ", min_value=1, max_value=MAX_INTEGER)
+    disk_mib = forms.IntegerField(label="Диск, МиБ", min_value=1, max_value=MAX_INTEGER)

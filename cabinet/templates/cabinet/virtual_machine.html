@@ -1,10 +1,10 @@
 {% extends "cabinet/layout.html" %}
 {% load l10n static %}
 {% block scripts %}
-    {% if machine.status != "creating" and not machine.deletion_requested_at %}
+    {% if machine.status != "creating" and not machine.deletion_requested_at and not machine.changing_configuration %}
         <script src="{% static 'cabinet/virtual_machine_delete.js' %}" defer></script>
     {% endif %}
-    <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=2" defer></script>
+    <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=3" defer></script>
     <script src="{% static 'cabinet/virtual_machine_statistics.js' %}" defer></script>
     {% if not machine.management_blocked %}<script src="{% static 'cabinet/virtual_machine_tools.js' %}?v=2" defer></script>{% endif %}
 {% endblock %}
@@ -23,7 +23,8 @@
     {% endfor %}
 
     <div class="machine-detail-layout">
-        <div class="machine-live-panels" data-vm-live="{% url 'cabinet:virtual-machine-live' machine.pk %}">
+        <div class="machine-live-panels" data-vm-live="{% url 'cabinet:virtual-machine-live' machine.pk %}"
+             {% if machine.changing_configuration %}data-reload-after-change{% endif %}>
             {% include "cabinet/virtual_machine_snapshot.html" %}
         </div>
 
@@ -37,7 +38,7 @@
                 </div>
                 <a class="hero-button hero-button-primary" href="{% url 'cabinet:virtual-machine-console' machine.pk %}">Открыть консоль</a>
                 <button class="hero-button hero-button-secondary" type="button" data-show-ssh>Показать команду SSH</button>
-                <button class="hero-button hero-button-secondary" type="button" disabled>Запросить изменение конфигурации</button>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:virtual-machine-change' machine.pk %}">Изменить конфигурацию</a>
             </div>
         </section>{% endif %}
     </div>
@@ -75,7 +76,7 @@
     {% if machine.deletion_failed %}
         <p class="quota-alert" role="status">Proxmox не подтвердил удаление. Проверь ВМ и повтори попытку.</p>
     {% endif %}
-    {% if machine.status != "creating" and not machine.deletion_requested_at %}
+    {% if machine.status != "creating" and not machine.deletion_requested_at and not machine.changing_configuration %}
         <div class="machine-delete-actions">
             <button class="hero-button machine-delete-button" type="button" data-show-delete>Удалить ВМ</button>
         </div>

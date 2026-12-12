@@ -1,4 +1,5 @@
 from unittest.mock import Mock, patch
+from urllib.parse import quote
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -46,6 +47,8 @@ class ProvisioningTests(TestCase):
     @patch("cabinet.provisioning.ProxmoxClient")
     def test_waits_for_each_proxmox_task_before_moving_on(self, client):
         api = client.return_value
+        self.job.ssh_public_key = "ssh-ed25519 AAAA"
+        self.job.save(update_fields=["ssh_public_key"])
         api.post.side_effect = ["UPID:server01:clone:", "UPID:server01:start:"]
         api.put.side_effect = [None, "UPID:server01:resize:"]
         ok = {"status": "stopped", "exitstatus": "OK"}
@@ -69,11 +72,12 @@ class ProvisioningTests(TestCase):
         api.put.assert_any_call("/nodes/server01/qemu/104/config", {
             "sockets": 1, "cores": 2, "vcpus": 2, "memory": 2048, "balloon": 0, "onboot": 0,
             "ciuser": "firyst", "cipassword": "$6$example", "ipconfig0": "ip=192.168.100.104/24,gw=192.168.100.1",
-            "boot": "order=scsi0",
+            "boot": "order=scsi0", "sshkeys": quote(self.job.ssh_public_key, safe=""),
         })
         api.put.assert_any_call("/nodes/server01/qemu/104/resize", {"disk": "scsi0", "size": "32768M"})
         api.post.assert_called_with("/nodes/server01/qemu/104/status/start")
         self.assertEqual(self.machine.status, VirtualMachine.Status.RUNNING)
+        self.assertEqual(self.machine.initialization, VirtualMachine.Initialization.PENDING)
         self.assertEqual(self.job.password_hash, "")
 
     def test_failed_clone_never_configures_or_starts_guest(self):

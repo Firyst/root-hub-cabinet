@@ -113,13 +113,18 @@ def provision_step(client, job):
         if identity is not None and identity != machine.proxmox_uuid:
             machine.proxmox_uuid = identity
             machine.save(update_fields=["proxmox_uuid"])
-        client.put(f"{path}/config", {
+        options = {
             "sockets": 1, "cores": machine.vcpus, "vcpus": machine.vcpus,
             "memory": machine.ram_mib, "balloon": 0, "onboot": 0,
             "ciuser": machine.guest_username, "cipassword": job.password_hash,
             "ipconfig0": f"ip=192.168.100.{machine.vmid}/24,gw=192.168.100.1",
             "boot": f"order={BOOT_DISK}",
-        })
+        }
+        if job.ssh_public_key:
+            options["sshkeys"] = quote(job.ssh_public_key, safe="")
+        elif config.get("sshkeys"):
+            options["delete"] = "sshkeys"
+        client.put(f"{path}/config", options)
         if disk == machine.disk_mib:
             return Stage.START, ""
         task = client.put(f"{path}/resize", {"disk": BOOT_DISK, "size": f"{machine.disk_mib}M"})
@@ -170,4 +175,7 @@ def advance_provisioning(pk):
     if stage in (Stage.COMPLETE, Stage.FAILED):
         job.machine.status = VirtualMachine.Status.RUNNING if stage == Stage.COMPLETE else VirtualMachine.Status.CREATE_FAILED
         job.machine.proxmox_synced_at = None
-        job.machine.save(update_fields=["status", "proxmox_synced_at"])
+        if stage == Stage.COMPLETE:
+            job.machine.initialization = VirtualMachine.Initialization.PENDING
+            job.machine.initialization_started_at = timezone.now()
+        job.machine.save(update_fields=["status", "proxmox_synced_at", "initialization", "initialization_started_at"])

@@ -18,6 +18,9 @@ async function refreshVirtualMachines() {
                 const snapshot = await response.text();
                 if (!vmPanel.contains(document.activeElement)) {
                     vmPanel.innerHTML = snapshot;
+                    if (vmPanel.hasAttribute("data-reload-after-change") && !vmPanel.querySelector("[data-vm-config-pending]")) {
+                        window.location.reload();
+                    }
                 }
             }
         } catch {

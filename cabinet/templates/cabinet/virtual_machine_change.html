@@ -1,0 +1,47 @@
+{% extends "cabinet/layout.html" %}
+{% load static %}
+{% block title %}Изменить конфигурацию ВМ{% endblock %}
+{% block scripts %}
+    {% if confirm %}<script defer src="{% static 'cabinet/virtual_machine_create.js' %}?v=2"></script>{% endif %}
+{% endblock %}
+{% block content %}
+    <section class="cabinet-section machine-detail">
+        <h1>Изменить ВМ «{{ machine.name }}»</h1>
+        {% if blocked %}
+            <p>{{ blocked }}</p>
+        {% else %}
+            <form id="machine-change-form" class="machine-create-form" method="post">
+                {% csrf_token %}
+                {{ form.non_field_errors }}
+                <div class="machine-spec-fields">
+                    {% for field in form %}
+                        <div class="form-field">
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {{ field.errors }}
+                        </div>
+                    {% endfor %}
+                </div>
+                <button class="hero-button hero-button-primary" type="submit">Изменить</button>
+            </form>
+            {% if confirm %}
+                <dialog class="machine-dialog" aria-labelledby="vm-change-title" data-change-confirmation>
+                    <h2 id="vm-change-title">Применить новую конфигурацию?</h2>
+                    <p>
+                        {{ machine.vcpus }} → {{ form.cleaned_data.vcpus }} vCPU<br>
+                        {{ machine.ram_mib }} → {{ form.cleaned_data.ram_mib }} МиБ ОЗУ<br>
+                        {{ machine.disk_mib }} → {{ form.cleaned_data.disk_mib }} МиБ диска
+                    </p>
+                    <div class="machine-dialog-actions">
+                        <form method="dialog">
+                            <button class="hero-button hero-button-secondary" autofocus>Отмена</button>
+                        </form>
+                        <button class="hero-button hero-button-primary" type="submit" form="machine-change-form"
+                                name="confirmed" value="1">Подтвердить изменение</button>
+                    </div>
+                </dialog>
+            {% endif %}
+        {% endif %}
+        <a class="back-link" href="{% url 'cabinet:virtual-machine' machine.pk %}">К ВМ</a>
+    </section>
+{% endblock %}

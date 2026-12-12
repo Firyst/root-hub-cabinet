@@ -153,6 +153,10 @@ def machine_uuid(config):
 def _snapshot(client, path):
     status = client.get(f"{path}/status/current")
     config = client.get(f"{path}/config?current=1")
+    return parse_snapshot(status, config)
+
+
+def parse_snapshot(status, config):
     if not isinstance(status, dict) or not isinstance(config, dict) or not config:
         raise ProxmoxError("Неполный ответ Proxmox.")
 
@@ -197,6 +201,29 @@ def _snapshot(client, path):
     }
 
 
+def initialization_state(client, path, machine, status, now):
+    initialization = VirtualMachine.Initialization
+    if status != VirtualMachine.Status.RUNNING or machine.initialization not in (initialization.PENDING, initialization.UNKNOWN):
+        return machine.initialization
+    try:
+        params = urlencode({"file": "/run/cloud-init/result.json"})
+        response = client.get(f"{path}/agent/file-read?{params}")
+        content = response["content"]
+        if not response.get("truncated") and len(content) <= 65536:
+            result = json.loads(content)["v1"]
+            errors = result.get("errors")
+            source = result.get("datasource")
+            if isinstance(errors, list):
+                if errors or not isinstance(source, str) or not source.startswith("DataSourceNoCloud"):
+                    return initialization.FAILED
+                return initialization.READY
+    except (ProxmoxError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    if machine.initialization_started_at and now - machine.initialization_started_at > timedelta(minutes=15):
+        return initialization.UNKNOWN
+    return machine.initialization
+
+
 def _qemu_nodes(inventory):
     return {
         item["vmid"]: item["node"]
@@ -232,7 +259,11 @@ def refresh_virtual_machines(machines):
         if not node:
             return None
         try:
-            return _snapshot(client, f"/nodes/{quote(node, safe='')}/qemu/{machine.vmid}")
+            path = f"/nodes/{quote(node, safe='')}/qemu/{machine.vmid}"
+            snapshot = _snapshot(client, path)
+            if machine.proxmox_uuid is None or machine.proxmox_uuid == snapshot["proxmox_uuid"]:
+                snapshot["initialization"] = initialization_state(client, path, machine, snapshot["status"], started)
+            return snapshot
         except ProxmoxError:
             return None
 
@@ -254,7 +285,7 @@ def refresh_virtual_machines(machines):
                 active = VirtualMachine.objects.filter(
                     pk=machine.pk, owner_id=machine.owner_id, vmid=machine.vmid,
                     deletion_requested_at__isnull=True,
-                ).filter(
+                ).exclude(configuration_change__pending=True).filter(
                     Q(proxmox_synced_at__isnull=True) | Q(proxmox_synced_at__lt=started)
                 )
                 if identity is not None:
