@@ -1,9 +1,9 @@
 {% extends "cabinet/layout.html" %}
 {% load l10n static %}
 {% block scripts %}
-    <script src="{% static 'cabinet/virtual_machine_live.js' %}" defer></script>
+    <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=2" defer></script>
     <script src="{% static 'cabinet/virtual_machine_statistics.js' %}" defer></script>
-    <script src="{% static 'cabinet/virtual_machine_tools.js' %}" defer></script>
+    <script src="{% static 'cabinet/virtual_machine_tools.js' %}?v=2" defer></script>
 {% endblock %}
 {% block title %}{{ machine.name }}{% endblock %}
 {% block content %}

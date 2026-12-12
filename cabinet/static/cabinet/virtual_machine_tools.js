@@ -58,6 +58,7 @@ powerForm.addEventListener("submit", async event => {
         powerTitle.textContent = response.ok ? "Команда отправлена" : "Команда питания";
         powerResult.textContent = message;
         if (response.ok && task) {
+            powerResult.textContent = "Proxmox принял команду. Ждём завершения…";
             displayedTask = task;
             watchPowerTask(task);
         }

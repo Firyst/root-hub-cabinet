@@ -153,7 +153,7 @@ class VirtualMachinePowerView(LoginRequiredMixin, View):
                 result = ("Не удалось подтвердить приём команды Proxmox. Проверь статус ВМ.", 502, messages.ERROR)
             else:
                 machines.filter(power_requested_at=now).update(power_task_upid=upid, proxmox_synced_at=None)
-                result = ("Proxmox принял команду. Ждём завершения…", 202, messages.SUCCESS)
+                result = ("Proxmox принял команду. Состояние обновится автоматически.", 202, messages.SUCCESS)
 
         message, status, level = result
         if request.headers.get("Accept") == "application/json":
@@ -161,8 +161,6 @@ class VirtualMachinePowerView(LoginRequiredMixin, View):
             if status == 202:
                 payload["task"] = power_task_receipt(machine, now)
             return JsonResponse(payload, status=status)
-        if status == 202:
-            message = "Proxmox принял команду. Состояние обновится автоматически."
         messages.add_message(request, level, message)
         return redirect("cabinet:virtual-machine", pk=machine.pk)
 

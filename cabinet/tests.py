@@ -513,7 +513,7 @@ class ProxmoxLiveTests(TestCase):
             api.post.return_value = upid
             response = self.client.post(submit, {"action": "reboot"}, HTTP_ACCEPT="application/json")
             self.assertEqual(response.status_code, 202)
-            self.assertEqual(response.json()["message"], "Proxmox принял команду. Ждём завершения…")
+            self.assertEqual(response.json()["message"], "Proxmox принял команду. Состояние обновится автоматически.")
             self.assertNotIn(upid, response.content.decode())
             task = {"task": response.json()["task"]}
             self.assertEqual(self.client.get(foreign, task).status_code, 404)
