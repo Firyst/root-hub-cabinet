@@ -44,7 +44,7 @@
             {% if confirm %}
                 <dialog class="machine-dialog" aria-labelledby="vm-create-title" data-create-confirmation>
                     <h2 id="vm-create-title">Создать ВМ «{{ form.cleaned_data.name }}»?</h2>
-                    <p>Ubuntu 26.04 · {{ form.cleaned_data.vcpus }} vCPU · {{ form.cleaned_data.ram_gib }} ГиБ ОЗУ · {{ form.cleaned_data.disk_gib }} ГиБ диска</p>
+                    <p>Ubuntu 26.04; {{ form.cleaned_data.vcpus }} vCPU; {{ form.cleaned_data.ram_gib }} ГиБ ОЗУ; {{ form.cleaned_data.disk_gib }} ГиБ диска</p>
                     <div class="machine-dialog-actions">
                         <form method="dialog">
                             <button class="hero-button hero-button-secondary" autofocus>Отмена</button>

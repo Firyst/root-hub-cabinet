@@ -851,6 +851,11 @@
     gap: 0.6rem;
 }
 
+[data-create-confirmation] .machine-dialog-actions {
+    margin-top: 1rem;
+    gap: 1rem;
+}
+
 .machine-dialog-actions [hidden] {
     display: none;
 }
