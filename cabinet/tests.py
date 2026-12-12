@@ -221,6 +221,7 @@ class VirtualMachineRequestTests(TestCase):
         self.client.force_login(self.owner)
         self.form_url = reverse("cabinet:virtual-machine-create")
         self.list_url = reverse("cabinet:section", args=["virtual-machines"])
+        self.target = self.enterContext(patch("cabinet.views.provision_target", side_effect=lambda _: ("pve1", {102})))
 
     def request_data(self, **overrides):
         return {
@@ -228,7 +229,9 @@ class VirtualMachineRequestTests(TestCase):
             "vcpus": 1,
             "ram_gib": 1,
             "disk_gib": 16,
-            "operating_system": VirtualMachineRequest.OperatingSystem.DEBIAN,
+            "operating_system": VirtualMachineRequest.OperatingSystem.UBUNTU_2604,
+            "name": "Sandbox-1",
+            "confirmed": "1",
             **overrides,
         }
 
@@ -238,18 +241,31 @@ class VirtualMachineRequestTests(TestCase):
         )
         self.assertContains(self.client.get(self.list_url), f'href="{self.form_url}"')
         self.assertEqual(self.client.get(self.form_url).status_code, 200)
-        data = self.request_data(subdomain="My-VM")
+        data = self.request_data()
+        confirmation = self.client.post(self.form_url, {**data, "confirmed": ""})
+        self.assertContains(confirmation, "Подтвердить создание")
+        self.assertFalse(VirtualMachine.objects.exists())
+        self.target.assert_not_called()
+        issued = self.client.post(self.form_url, data)
+        self.assertContains(issued, "Он показывается только один раз")
+        self.assertIn("no-store", issued.headers["Cache-Control"])
+        password = issued.context["password"]
+        self.assertEqual(len(password), 10)
 
-        self.assertRedirects(self.client.post(self.form_url, data), self.list_url)
         self.assertRedirects(self.client.post(self.form_url, data), self.list_url)
         request = VirtualMachineRequest.objects.get(owner=self.owner)
         self.assertEqual((request.vcpus, request.ram_mib, request.disk_mib), (1, 1024, 16384))
-        self.assertEqual(request.subdomain, "my-vm")
+        self.assertEqual(request.machine.name, "sandbox-1")
+        self.assertEqual(request.machine.guest_username, "request-owner")
+        self.assertEqual(request.machine.vmid, 101)
+        self.assertTrue(request.password_hash.startswith("$6$"))
+        self.assertNotIn(password, request.password_hash)
 
         page = self.client.get(self.list_url)
         self.assertNotContains(page, f'href="{self.form_url}"')
-        self.assertContains(page, "my-vm.root-hub.ru")
-        self.assertContains(page, "Ожидает создания")
+        self.assertContains(page, "sandbox-1")
+        self.assertContains(page, "Создание")
+        self.assertNotContains(page, password)
         self.assertEqual([item["used"] for item in page.context["quota_summary"]], [1, 1, 1024, 16384])
         self.assertEqual(self.client.get(self.form_url).status_code, 403)
         self.assertContains(self.client.post(self.form_url, self.request_data()), "Недостаточно квоты")
@@ -274,24 +290,24 @@ class VirtualMachineRequestTests(TestCase):
         self.assertContains(page, "Не удаётся проверить квоту на Диск")
         quota.disk_mib = None
         quota.save()
-        self.assertRedirects(self.client.post(self.form_url, self.request_data()), self.list_url)
-        self.assertIsNone(VirtualMachineRequest.objects.get().subdomain)
+        self.assertContains(self.client.post(self.form_url, self.request_data()), "ВМ «sandbox-1» создаётся")
+        self.assertEqual(VirtualMachineRequest.objects.get().machine.vmid, 103)
 
-    def test_existing_subdomain_is_rejected_without_consuming_quota(self):
-        other = get_user_model().objects.create_user(username="other-request-owner")
-        VirtualMachineRequest.objects.create(
-            owner=other, operating_system="ubuntu", vcpus=1, ram_mib=1024,
-            disk_mib=16384, subdomain="reserved",
-        )
-        response = self.client.post(self.form_url, self.request_data(subdomain="RESERVED"))
-        self.assertContains(response, "Этот субдомен уже указан в другой заявке")
-        self.assertFalse(VirtualMachineRequest.objects.filter(owner=self.owner).exists())
-        self.assertNotContains(self.client.get(self.list_url), "reserved.root-hub.ru")
+    def test_rejects_invalid_names_and_exhausted_id_range(self):
+        for name in ("-sandbox", "1sandbox", "sandbox-", "a_b", "песочница", "abcdefghijklmnopq"):
+            with self.subTest(name=name):
+                response = self.client.post(self.form_url, self.request_data(name=name))
+                self.assertIn("name", response.context["form"].errors)
+        self.target.side_effect = None
+        self.target.return_value = ("pve1", set(range(101, 200)))
+        self.assertContains(self.client.post(self.form_url, self.request_data()), "Все VMID от 101 до 199 заняты.")
+        self.assertFalse(VirtualMachine.objects.exists())
 
     def test_removing_a_pending_request_releases_its_reservation(self):
         VirtualMachineQuota.objects.create(owner=self.owner, machine_count=1)
-        self.assertRedirects(self.client.post(self.form_url, self.request_data()), self.list_url)
-        pending = VirtualMachineRequest.objects.get(owner=self.owner)
+        pending = VirtualMachineRequest.objects.create(
+            owner=self.owner, operating_system="debian", vcpus=1, ram_mib=1024, disk_mib=16384,
+        )
         self.assertEqual(self.client.get(self.form_url).status_code, 403)
 
         admin_user = get_user_model().objects.create_superuser(username="request-admin")
@@ -344,7 +360,7 @@ class VirtualMachineRequestTests(TestCase):
 
         quota.active_until = timezone.now() + timedelta(hours=1)
         quota.save(update_fields=["active_until"])
-        self.assertRedirects(self.client.post(self.form_url, self.request_data()), self.list_url)
+        self.assertContains(self.client.post(self.form_url, self.request_data()), "ВМ «sandbox-1» создаётся")
 
 
 class ProxmoxLiveTests(TestCase):

@@ -25,16 +25,17 @@ class VirtualMachineRequestForm(forms.Form):
         max_value=MAX_INTEGER // MIB_PER_GIB, initial=MIN_DISK_GIB,
     )
     operating_system = forms.ChoiceField(
-        label="Операционная система", choices=VirtualMachineRequest.OperatingSystem.choices
+        label="Операционная система",
+        choices=((VirtualMachineRequest.OperatingSystem.UBUNTU_2604, "Ubuntu 26.04"),),
     )
-    subdomain = forms.RegexField(
-        label="Субдомен",
-        required=False,
-        regex=r"\A[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\Z",
-        max_length=63,
-        widget=forms.TextInput(attrs={"placeholder": "my-vm", "spellcheck": "false"}),
-        error_messages={"invalid": "Используйте латинские буквы, цифры и дефисы внутри имени."},
+    name = forms.RegexField(
+        label="Название", regex=r"\A[A-Za-z](?:[A-Za-z0-9-]{0,14}[A-Za-z0-9])?\Z", max_length=16,
+        widget=forms.TextInput(attrs={"placeholder": "sandbox", "spellcheck": "false"}),
+        error_messages={"invalid": "Начните с латинской буквы. Допустимы латиница, цифры и дефисы внутри названия."},
     )
+
+    def clean_name(self):
+        return self.cleaned_data["name"].lower()
 
     def resource_fields(self, quota_summary):
         quota = {resource["field"]: resource for resource in quota_summary}

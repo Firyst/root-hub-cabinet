@@ -14,7 +14,9 @@ from .proxmox_console import prepare_console
 
 @database_sync_to_async
 def owned_vmid(user, pk):
-    return VirtualMachine.objects.filter(owner=user, pk=pk).values_list("vmid", flat=True).first()
+    return VirtualMachine.objects.filter(owner=user, pk=pk).exclude(
+        status__in=(VirtualMachine.Status.CREATING, VirtualMachine.Status.CREATE_FAILED),
+    ).values_list("vmid", flat=True).first()
 
 
 class VirtualMachineConsole(AsyncWebsocketConsumer):

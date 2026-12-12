@@ -20,6 +20,8 @@ class VirtualMachine(models.Model):
         RUNNING = "running", "Запущена"
         STOPPED = "stopped", "Остановлена"
         PAUSED = "paused", "Приостановлена"
+        CREATING = "creating", "Создание"
+        CREATE_FAILED = "failed", "Ошибка создания"
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -28,6 +30,7 @@ class VirtualMachine(models.Model):
         verbose_name="владелец",
     )
     name = models.CharField("название", max_length=150)
+    guest_username = models.CharField(max_length=32, blank=True, editable=False)
     subdomain = models.CharField(
         "субдомен root-hub.ru", max_length=63, blank=True,
         validators=[RegexValidator(r"\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\Z")],
@@ -86,6 +89,10 @@ class VirtualMachine(models.Model):
     uptime_seconds = models.PositiveBigIntegerField("время работы, сек", blank=True, null=True, editable=False)
     proxmox_synced_at = models.DateTimeField("обновлено из Proxmox", blank=True, null=True, editable=False)
 
+    @property
+    def provisioning(self):
+        return self.status in {self.Status.CREATING, self.Status.CREATE_FAILED}
+
     class Meta:
         ordering = ("vmid",)
         verbose_name = "виртуальная машина"
@@ -123,6 +130,7 @@ class VirtualMachineRequest(models.Model):
     class OperatingSystem(models.TextChoices):
         DEBIAN = "debian", "Debian"
         UBUNTU = "ubuntu", "Ubuntu"
+        UBUNTU_2604 = "ubuntu-26.04", "Ubuntu 26.04"
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -130,7 +138,25 @@ class VirtualMachineRequest(models.Model):
         related_name="virtual_machine_requests",
         verbose_name="владелец",
     )
+    class Stage(models.TextChoices):
+        QUEUED = "queued"
+        CLONING = "cloning"
+        CONFIGURE = "configure"
+        RESIZING = "resizing"
+        START = "start"
+        STARTING = "starting"
+        COMPLETE = "complete"
+        FAILED = "failed"
+
     submission_id = models.UUIDField(default=uuid.uuid4, editable=False)
+    machine = models.OneToOneField(
+        VirtualMachine, blank=True, null=True, on_delete=models.CASCADE, editable=False,
+        related_name="provision_request",
+    )
+    stage = models.CharField(max_length=10, choices=Stage.choices, blank=True, editable=False)
+    node = models.CharField(max_length=64, blank=True, editable=False)
+    task_upid = models.CharField(max_length=512, blank=True, editable=False)
+    password_hash = models.CharField(max_length=128, blank=True, editable=False)
     vcpus = models.PositiveIntegerField(
         "vCPU", validators=[MinValueValidator(MIN_VM_RESOURCES["vcpus"])]
     )

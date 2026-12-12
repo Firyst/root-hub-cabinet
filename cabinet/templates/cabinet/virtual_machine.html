@@ -3,7 +3,7 @@
 {% block scripts %}
     <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=2" defer></script>
     <script src="{% static 'cabinet/virtual_machine_statistics.js' %}" defer></script>
-    <script src="{% static 'cabinet/virtual_machine_tools.js' %}?v=2" defer></script>
+    {% if not machine.provisioning %}<script src="{% static 'cabinet/virtual_machine_tools.js' %}?v=2" defer></script>{% endif %}
 {% endblock %}
 {% block title %}{{ machine.name }}{% endblock %}
 {% block content %}
@@ -24,7 +24,7 @@
             {% include "cabinet/virtual_machine_snapshot.html" %}
         </div>
 
-        <section class="cabinet-section machine-tools" aria-labelledby="vm-tools-title">
+        {% if not machine.provisioning %}<section class="cabinet-section machine-tools" aria-labelledby="vm-tools-title">
             <h2 id="vm-tools-title">Инструменты</h2>
             <div class="machine-tool-actions">
                 <div class="machine-power-actions">
@@ -36,9 +36,10 @@
                 <button class="hero-button hero-button-secondary" type="button" data-show-ssh>Показать команду SSH</button>
                 <button class="hero-button hero-button-secondary" type="button" disabled>Запросить изменение конфигурации</button>
             </div>
-        </section>
+        </section>{% endif %}
     </div>
 
+    {% if not machine.provisioning %}
     <dialog class="machine-dialog" aria-labelledby="vm-power-title" data-power-dialog
             data-vm-name="{{ machine.name }}" data-power-status="{% url 'cabinet:virtual-machine-power-status' machine.pk %}">
         <h2 id="vm-power-title" data-power-title>Подтвердить действие</h2>
@@ -57,7 +58,7 @@
             <div class="form-field">
                 <input class="machine-ssh-command" type="text" value="{{ ssh_command }}" readonly aria-label="Команда SSH">
             </div>
-            <p>Замени <code>user</code> на имя пользователя внутри ВМ.</p>
+            {% if not machine.guest_username %}<p>Замени <code>user</code> на имя пользователя внутри ВМ.</p>{% endif %}
         {% else %}
             <p>Для этого VMID порт по схеме <code>4{VMID}0</code> выходит за допустимый диапазон.</p>
         {% endif %}
@@ -65,6 +66,7 @@
             <button class="hero-button hero-button-secondary" type="submit">Закрыть</button>
         </form>
     </dialog>
+    {% endif %}
 
     {% include "cabinet/virtual_machine_statistics.html" with machine=machine only %}
 {% endblock %}

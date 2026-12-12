@@ -8,7 +8,7 @@ from decimal import Decimal
 from ipaddress import ip_interface
 from math import ceil, isfinite
 from urllib.error import URLError
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 
 from django.conf import settings
@@ -74,14 +74,17 @@ class ProxmoxClient:
     def get(self, path):
         return self._request(path, method="GET")
 
-    def post(self, path):
-        return self._request(path, method="POST")
+    def post(self, path, params=None):
+        return self._request(path, method="POST", params=params)
 
-    def _request(self, path, *, method):
+    def put(self, path, params):
+        return self._request(path, method="PUT", params=params)
+
+    def _request(self, path, *, method, params=None):
         try:
             request = Request(
                 self.url + path, headers=self.headers, method=method,
-                data=b"" if method == "POST" else None,
+                data=urlencode(params or {}).encode() if method in {"POST", "PUT"} else None,
             )
             with self.opener.open(request, timeout=3) as response:
                 return json.load(response)["data"]
@@ -193,7 +196,8 @@ def refresh_virtual_machines(machines):
     started = timezone.now()
     stale = [
         machine for machine in machines
-        if not machine.proxmox_synced_at or started - machine.proxmox_synced_at >= REFRESH_INTERVAL
+        if not machine.provisioning
+        and (not machine.proxmox_synced_at or started - machine.proxmox_synced_at >= REFRESH_INTERVAL)
     ]
     if not stale:
         return True
@@ -250,9 +254,12 @@ def send_power_command(vmid, action):
     endpoint = POWER_ACTIONS[action]
     client = ProxmoxClient(settings.PROXMOX_API_ENV)
     path = _machine_path(client, vmid)
-    task = client.post(f"{path}/status/{endpoint}")
+    return require_task(client.post(f"{path}/status/{endpoint}"))
+
+
+def require_task(task):
     if not isinstance(task, str) or len(task) > 512 or not _power_task_node(task):
-        raise ProxmoxError("Proxmox не вернул идентификатор задачи питания.")
+        raise ProxmoxError("Proxmox не вернул идентификатор задачи.")
     return task
 
 
@@ -262,11 +269,11 @@ def _power_task_node(upid):
     return node if prefix == "UPID" and separator and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", node) else None
 
 
-def read_power_task(upid):
+def read_power_task(upid, client=None):
     node = _power_task_node(upid)
     if not node:
         raise ProxmoxError("Некорректный идентификатор задачи питания.")
-    client = ProxmoxClient(settings.PROXMOX_API_ENV)
+    client = client or ProxmoxClient(settings.PROXMOX_API_ENV)
     task = client.get(f"/nodes/{node}/tasks/{quote(upid, safe='')}/status")
     if isinstance(task, dict):
         if task.get("status") == "running":

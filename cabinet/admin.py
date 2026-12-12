@@ -13,8 +13,11 @@ class VirtualMachineAdmin(admin.ModelAdmin):
 
 @admin.register(VirtualMachineRequest)
 class VirtualMachineRequestAdmin(admin.ModelAdmin):
-    list_display = ("id", "owner", "operating_system", "vcpus", "ram_mib", "disk_mib", "subdomain", "created_at")
+    list_display = ("id", "owner", "machine", "stage", "operating_system", "vcpus", "ram_mib", "disk_mib", "subdomain", "created_at")
     list_select_related = ("owner",)
+
+    def has_delete_permission(self, request, obj=None):
+        return (obj is None or obj.machine_id is None) and super().has_delete_permission(request, obj)
 
     def has_add_permission(self, request):
         return False

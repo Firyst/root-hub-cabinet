@@ -20,6 +20,7 @@ from .proxmox import (
     HISTORY_PERIODS, POWER_ACTIONS, ProxmoxError, guest_state, read_power_task,
     refresh_virtual_machines, send_power_command, vm_history,
 )
+from .provisioning import GUEST_LOGIN, VM_IDS, ProvisionError, new_password, provision_target
 from .quotas import quota_is_expired, quota_problem, vm_quota_state
 
 SECTIONS = {
@@ -70,7 +71,7 @@ class VirtualMachineView(CabinetView):
     def get_context_data(self, pk, **kwargs):
         machine = get_object_or_404(self.request.user.virtual_machines, pk=pk)
         ssh_command = (
-            f"ssh -p 4{machine.vmid}0 user@root-hub.ru" if 100 <= machine.vmid <= 999 else None
+            f"ssh -p 4{machine.vmid}0 {machine.guest_username or 'user'}@root-hub.ru" if 100 <= machine.vmid <= 999 else None
         )
         return super().get_context_data(
             section="virtual-machines", machine=machine, ssh_command=ssh_command,
@@ -83,6 +84,8 @@ class VirtualMachineConsoleView(CabinetView):
 
     def get_context_data(self, pk, **kwargs):
         machine = get_object_or_404(self.request.user.virtual_machines, pk=pk)
+        if machine.provisioning:
+            raise Http404
         return super().get_context_data(section="virtual-machines", machine=machine, **kwargs)
 
 
@@ -134,6 +137,8 @@ def power_task_receipt(machine, requested_at):
 class VirtualMachinePowerView(LoginRequiredMixin, View):
     def post(self, request, pk):
         machine = get_object_or_404(request.user.virtual_machines, pk=pk)
+        if machine.provisioning:
+            return JsonResponse({"message": "ВМ ещё недоступна для управления."}, status=409)
         action = request.POST.get("action")
         if action not in POWER_ACTIONS:
             return HttpResponseBadRequest("Неизвестная команда питания.")
@@ -202,6 +207,8 @@ class VirtualMachinePowerStatusView(LoginRequiredMixin, View):
 class VirtualMachineStatisticsView(LoginRequiredMixin, View):
     def get(self, request, pk):
         machine = get_object_or_404(request.user.virtual_machines, pk=pk)
+        if machine.provisioning:
+            return JsonResponse({"points": []})
         period = request.GET.get("period", "hour")
         if period not in HISTORY_PERIODS:
             return JsonResponse({"error": "Неизвестный период."}, status=400)
@@ -212,6 +219,7 @@ class VirtualMachineStatisticsView(LoginRequiredMixin, View):
         return JsonResponse({"points": points})
 
 
+@method_decorator(never_cache, name="dispatch")
 class VirtualMachineCreateView(CabinetView):
     template_name = "cabinet/virtual_machine_create.html"
 
@@ -220,52 +228,83 @@ class VirtualMachineCreateView(CabinetView):
 
     def post(self, request, *args, **kwargs):
         form = VirtualMachineRequestForm(request.POST)
-        if form.is_valid() and self.save_request(form):
-            messages.success(request, "Заявка на создание ВМ сохранена.")
+        if not form.is_valid():
+            return self.render_form(form)
+        owner = request.user
+        data = form.cleaned_data
+        resources = form.requested_resources()
+        existing = owner.virtual_machine_requests.filter(submission_id=data["submission_id"])
+        if existing.exists():
             return redirect("cabinet:section", section="virtual-machines")
+        _, _, summary, quota = vm_quota_state(owner)
+        problem = quota_problem(summary, resources, quota)
+        if not problem and (not GUEST_LOGIN.fullmatch(owner.username) or owner.username == "root"):
+            problem = "Имя аккаунта должно быть допустимым именем пользователя Linux."
+        if problem:
+            form.add_error(None, problem)
+            return self.render_form(form)
+        if request.POST.get("confirmed") != "1":
+            return self.render_form(form, confirm=True)
+
+        try:
+            node, busy = provision_target(resources["disk_mib"])
+            password, password_hash = new_password()
+            machine = self.reserve(form, node, busy, password_hash)
+        except ProvisionError as error:
+            form.add_error(None, str(error))
+        except ProxmoxError as error:
+            code = getattr(error.__cause__, "code", None)
+            form.add_error(None, "Proxmox отклонил доступ. Проверь права токена на ВМ 888 и local-zfs."
+                           if code == 403 else "Не удалось проверить доступность Proxmox.")
+        else:
+            if machine is None:  # A repeat submission must not reveal another password.
+                return redirect("cabinet:section", section="virtual-machines")
+            return render(request, "cabinet/virtual_machine_created.html", {
+                "sections": SECTIONS, "section": "virtual-machines", "machine": machine, "password": password,
+            })
         return self.render_form(form)
 
-    def render_form(self, form):
+    def render_form(self, form, confirm=False):
         _, _, summary, quota = vm_quota_state(self.request.user)
         blocked = None if form.is_bound else quota_problem(summary, MIN_VM_RESOURCES, quota)
         context = self.get_context_data(
-            section="virtual-machines",
-            form=form,
-            resource_fields=form.resource_fields(summary),
-            blocked=blocked,
+            section="virtual-machines", form=form, resource_fields=form.resource_fields(summary),
+            blocked=blocked, confirm=confirm,
         )
         return self.render_to_response(context, status=403 if blocked else 200)
 
-    def save_request(self, form):
+    @transaction.atomic
+    def reserve(self, form, node, busy, password_hash):
+        owner = get_user_model().objects.select_for_update().get(pk=self.request.user.pk)
         data = form.cleaned_data
-        subdomain = data["subdomain"].lower() or None
         resources = form.requested_resources()
-        try:
-            with transaction.atomic():
-                owner = get_object_or_404(
-                    get_user_model().objects.select_for_update(), pk=self.request.user.pk
-                )
-                requests = owner.virtual_machine_requests
-                if requests.filter(submission_id=data["submission_id"]).exists():
-                    return True
+        requests = owner.virtual_machine_requests
+        if requests.filter(submission_id=data["submission_id"]).exists():
+            return None
 
-                _, _, summary, quota = vm_quota_state(owner)
-                problem = quota_problem(summary, resources, quota)
-                if problem:
-                    form.add_error(None, problem)
-                    return False
+        _, _, summary, quota = vm_quota_state(owner)
+        problem = quota_problem(summary, resources, quota)
+        if problem:
+            raise ProvisionError(problem)
 
-                requests.create(
-                    vcpus=resources["vcpus"],
-                    ram_mib=resources["ram_mib"],
-                    disk_mib=resources["disk_mib"],
-                    operating_system=data["operating_system"],
-                    subdomain=subdomain,
-                    submission_id=data["submission_id"],
-                )
-        except IntegrityError:
-            if subdomain and VirtualMachineRequest.objects.filter(subdomain=subdomain).exists():
-                form.add_error("subdomain", "Этот субдомен уже указан в другой заявке.")
-                return False
-            raise
-        return True
+        busy |= set(VirtualMachine.objects.filter(vmid__in=VM_IDS).values_list("vmid", flat=True))
+        specs = {field: resources[field] for field in ("vcpus", "ram_mib", "disk_mib")}
+        for vmid in VM_IDS:
+            if vmid in busy:
+                continue
+            try:
+                with transaction.atomic():
+                    machine = VirtualMachine.objects.create(
+                        owner=owner, name=data["name"], vmid=vmid, status=VirtualMachine.Status.CREATING,
+                        guest_username=owner.username, **specs,
+                    )
+            except IntegrityError:
+                if not VirtualMachine.objects.filter(vmid=vmid).exists():
+                    raise
+                continue
+            requests.create(
+                machine=machine, stage=VirtualMachineRequest.Stage.QUEUED, node=node, password_hash=password_hash,
+                operating_system=data["operating_system"], submission_id=data["submission_id"], **specs,
+            )
+            return machine
+        raise ProvisionError("Все VMID от 101 до 199 заняты.")

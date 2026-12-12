@@ -34,7 +34,7 @@ def summarize_vm_quota(machines, quota):
 
 def vm_quota_state(owner):
     machines = list(owner.virtual_machines.all())
-    pending_requests = list(owner.virtual_machine_requests.all())
+    pending_requests = list(owner.virtual_machine_requests.filter(machine__isnull=True))
     quota = getattr(owner, "virtual_machine_quota", None)
     summary = summarize_vm_quota(machines + pending_requests, quota)
     return machines, pending_requests, summary, quota

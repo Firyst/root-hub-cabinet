@@ -1,4 +1,8 @@
 {% extends "cabinet/layout.html" %}
+{% load static %}
+{% block scripts %}
+    {% if confirm %}<script defer src="{% static 'cabinet/virtual_machine_create.js' %}"></script>{% endif %}
+{% endblock %}
 {% block title %}Создать ВМ{% endblock %}
 {% block content %}
     <section class="cabinet-section machine-detail">
@@ -6,14 +10,18 @@
         {% if blocked %}
             <p>{{ blocked }}</p>
         {% else %}
-            <p>Заявка зарезервирует ресурсы в квоте.</p>
-            <form class="machine-create-form" method="post">
+            <form id="machine-create-form" class="machine-create-form" method="post">
                 {% csrf_token %}
                 {{ form.non_field_errors }}
                 {% for field in form.hidden_fields %}
                     {{ field.errors }}
                     {{ field }}
                 {% endfor %}
+                <div class="form-field">
+                    {{ form.name.label_tag }}
+                    {{ form.name }}
+                    {{ form.name.errors }}
+                </div>
                 <div class="machine-spec-fields">
                     {% for field in resource_fields %}
                         <div class="form-field">
@@ -31,16 +39,21 @@
                     {{ form.operating_system }}
                     {{ form.operating_system.errors }}
                 </div>
-                <div class="form-field">
-                    <label for="{{ form.subdomain.id_for_label }}">Субдомен <span>(необязательно)</span></label>
-                    <div class="machine-subdomain">
-                        {{ form.subdomain }}
-                        <span>.root-hub.ru</span>
-                    </div>
-                    {{ form.subdomain.errors }}
-                </div>
                 <button class="hero-button hero-button-primary" type="submit">Создать</button>
             </form>
+            {% if confirm %}
+                <dialog class="machine-dialog" aria-labelledby="vm-create-title" data-create-confirmation>
+                    <h2 id="vm-create-title">Создать ВМ «{{ form.cleaned_data.name }}»?</h2>
+                    <p>Ubuntu 26.04 · {{ form.cleaned_data.vcpus }} vCPU · {{ form.cleaned_data.ram_gib }} ГиБ ОЗУ · {{ form.cleaned_data.disk_gib }} ГиБ диска</p>
+                    <div class="machine-dialog-actions">
+                        <form method="dialog">
+                            <button class="hero-button hero-button-secondary" autofocus>Отмена</button>
+                        </form>
+                        <button class="hero-button hero-button-primary" type="submit" form="machine-create-form"
+                                name="confirmed" value="1">Подтвердить создание</button>
+                    </div>
+                </dialog>
+            {% endif %}
         {% endif %}
         <a class="back-link" href="{% url 'cabinet:section' 'virtual-machines' %}">← К списку ВМ</a>
     </section>

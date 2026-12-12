@@ -1,0 +1,14 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}ВМ создаётся{% endblock %}
+{% block content %}
+    <section class="cabinet-section machine-detail">
+        <h1>ВМ «{{ machine.name }}» создаётся</h1>
+        <p>Сохрани временный пароль. Он показывается только один раз. При первом входе система попросит сменить его.</p>
+        <p>Пользователь <code>{{ machine.guest_username }}</code></p>
+        <div class="form-field">
+            <label for="initial-password">Временный пароль</label>
+            <input id="initial-password" value="{{ password }}" readonly autocomplete="off">
+        </div>
+        <a class="hero-button hero-button-secondary" href="{% url 'cabinet:section' 'virtual-machines' %}">К списку ВМ</a>
+    </section>
+{% endblock %}
