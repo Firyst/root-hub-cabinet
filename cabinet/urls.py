@@ -1,6 +1,7 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
+from .inference_views import InferenceCancelView, InferenceLiveView, InferenceQueueView, InferenceResultView
 from .management_views import AcceptInvitationView, InviteCreateView, ManageAccountView, ManagementIndexView
 from .views import (
     CabinetView, NodeHistoryView, NodeMetricsView, NodeStatusView, SectionView, VirtualMachineChangeView, VirtualMachineConsoleView, VirtualMachineCreateView,
@@ -18,6 +19,10 @@ urlpatterns = [
     path("management/", ManagementIndexView.as_view(), name="management"),
     path("management/invite/", InviteCreateView.as_view(), name="invite-create"),
     path("management/accounts/<int:pk>/", ManageAccountView.as_view(), name="manage-account"),
+    path("inference/", InferenceQueueView.as_view(), name="inference-queue"),
+    path("inference/live/", InferenceLiveView.as_view(), name="inference-live"),
+    path("inference/<uuid:pk>/cancel/", InferenceCancelView.as_view(), name="inference-cancel"),
+    path("inference/<uuid:pk>/result/", InferenceResultView.as_view(), name="inference-result"),
     path("node-status/", NodeStatusView.as_view(), name="node-status"),
     path("node-status/live/", NodeMetricsView.as_view(), name="node-metrics"),
     path("node-status/history/", NodeHistoryView.as_view(), name="node-history"),

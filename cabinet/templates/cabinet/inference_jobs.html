@@ -1,0 +1,32 @@
+{% load l10n %}
+{% if jobs %}
+    <ul class="inference-jobs">
+        {% for job in jobs %}
+            <li class="inference-job">
+                <div class="inference-job-header">
+                    <strong>{{ job.filename }}</strong>
+                    <span class="machine-status{% if job.state == 'done' %} machine-status-running{% elif job.active %} machine-status-paused{% endif %}">{{ job.get_state_display }}</span>
+                </div>
+                <div class="inference-job-progress">
+                    <progress value="{{ job.processed_rows|unlocalize }}" max="{{ job.total_rows|unlocalize }}" aria-label="Прогресс задания {{ job.filename }}"></progress>
+                    <span>{{ job.processed_rows }} из {{ job.total_rows }}</span>
+                </div>
+                {% if job.active or job.processed_rows %}
+                    <div class="inference-job-actions">
+                        {% if job.processed_rows %}
+                            <a class="hero-button hero-button-secondary" href="{% url 'cabinet:inference-result' job.pk %}">{% if job.state == 'done' %}Скачать результат{% else %}Скачать готовые строки{% endif %}</a>
+                        {% endif %}
+                        {% if job.active %}
+                            <form method="post" action="{% url 'cabinet:inference-cancel' job.pk %}">
+                                {% csrf_token %}
+                                <button class="hero-button hero-button-secondary" type="submit">Отменить</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p>Заданий пока нет.</p>
+{% endif %}

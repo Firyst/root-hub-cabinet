@@ -1,0 +1,31 @@
+{% extends "cabinet/layout.html" %}
+{% load static %}
+{% block title %}Инференс{% endblock %}
+{% block scripts %}
+    <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=5" defer></script>
+{% endblock %}
+{% block content %}
+    <section class="cabinet-section">
+        <h1>Инференс</h1>
+        <h2>Загрузить задание</h2>
+        <p>Тестовый исполнитель возвращает ответы без модели и GPU.</p>
+        <p>Один запрос на строку в UTF-8. Пример <code>{"id":"1","prompt":"Напиши короткое приветствие"}</code></p>
+        <form class="management-form" method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            {{ form.submission }}
+            {{ form.submission.errors }}
+            <div class="form-field">
+                {{ form.jsonl.label_tag }}
+                {{ form.jsonl }}
+                {{ form.jsonl.errors }}
+            </div>
+            <button class="hero-button hero-button-primary" type="submit">Добавить в очередь</button>
+        </form>
+    </section>
+    <section class="cabinet-section management-panel" aria-labelledby="inference-jobs">
+        <h2 id="inference-jobs">Мои задания</h2>
+        <div data-inference-live="{% url 'cabinet:inference-live' %}">
+            {% include "cabinet/inference_jobs.html" %}
+        </div>
+    </section>
+{% endblock %}

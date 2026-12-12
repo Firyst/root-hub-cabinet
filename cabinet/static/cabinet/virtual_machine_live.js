@@ -1,4 +1,4 @@
-const vmPanel = document.querySelector("[data-vm-live], [data-node-live]");
+const vmPanel = document.querySelector("[data-vm-live], [data-node-live], [data-inference-live]");
 
 let refreshTimer;
 let refreshing = false;
@@ -13,7 +13,7 @@ async function refreshVirtualMachines() {
     refreshing = true;
     if (document.visibilityState !== "hidden" && !vmPanel.contains(document.activeElement)) {
         try {
-            const response = await fetch(vmPanel.dataset.vmLive ?? vmPanel.dataset.nodeLive, { redirect: "error", cache: "no-store" });
+            const response = await fetch(vmPanel.dataset.vmLive ?? vmPanel.dataset.nodeLive ?? vmPanel.dataset.inferenceLive, { redirect: "error", cache: "no-store" });
             if (response.ok) {
                 const snapshot = await response.text();
                 if (!vmPanel.contains(document.activeElement)) {
@@ -28,7 +28,8 @@ async function refreshVirtualMachines() {
         }
     }
     refreshing = false;
-    refreshTimer = window.setTimeout(refreshVirtualMachines, refreshRequested ? 0 : 30000);
+    const interval = vmPanel.dataset.inferenceLive ? 2000 : 30000;
+    refreshTimer = window.setTimeout(refreshVirtualMachines, refreshRequested ? 0 : interval);
     refreshRequested = false;
 }
 

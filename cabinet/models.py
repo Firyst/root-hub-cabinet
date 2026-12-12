@@ -220,3 +220,47 @@ class VirtualMachineChange(models.Model):
     reconcile = models.BooleanField(default=False)
     error = models.CharField(max_length=200, blank=True)
     requested_at = models.DateTimeField(default=timezone.now)
+
+
+class InferenceJob(models.Model):
+    class State(models.TextChoices):
+        QUEUED = "queued", "В очереди"
+        RUNNING = "running", "Выполняется"
+        DONE = "done", "Готово"
+        FAILED = "failed", "Ошибка"
+        CANCELLED = "cancelled", "Отменено"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="inference_jobs")
+    filename = models.CharField(max_length=255)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.QUEUED, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    total_rows = models.PositiveIntegerField()
+    processed_rows = models.PositiveIntegerField(default=0)
+    lease_owner = models.UUIDField(null=True, editable=False)
+    lease_until = models.DateTimeField(null=True, editable=False)
+
+    @property
+    def active(self):
+        return self.state in (self.State.QUEUED, self.State.RUNNING)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(processed_rows__lte=models.F("total_rows")),
+                name="cabinet_inference_progress_within_total",
+            ),
+        ]
+
+
+class InferenceRow(models.Model):
+    job = models.ForeignKey(InferenceJob, on_delete=models.CASCADE, related_name="rows")
+    number = models.PositiveIntegerField()
+    prompt = models.TextField()
+    input_id = models.JSONField(null=True)
+    result = models.JSONField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("job", "number"), name="cabinet_inference_unique_row"),
+        ]
