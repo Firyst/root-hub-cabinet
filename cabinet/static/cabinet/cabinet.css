@@ -838,26 +838,43 @@
     background: rgb(0 0 0 / 68%);
 }
 
-.machine-dialog h2 {
-    margin-top: 0;
-    font-size: 1.25rem;
+.machine-dialog[open],
+.machine-created {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.machine-dialog > h2,
+.machine-dialog > p,
+.machine-created > p {
+    margin: 0;
     overflow-wrap: anywhere;
+}
+
+.machine-dialog h2 {
+    font-size: 1.25rem;
 }
 
 .machine-dialog-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 0.6rem;
-}
-
-.machine-created .form-field {
-    margin: 0.75rem 0 1.25rem;
-}
-
-[data-create-confirmation] .machine-dialog-actions {
-    margin-top: 1rem;
     gap: 1rem;
+}
+
+.machine-dialog-actions > form,
+.machine-dialog-actions .hero-button {
+    max-width: 100%;
+}
+
+.machine-dialog-actions .hero-button {
+    min-width: min(9rem, 100%);
+    overflow-wrap: anywhere;
+}
+
+.machine-created > .hero-button {
+    justify-self: start;
 }
 
 .machine-dialog-actions [hidden] {
