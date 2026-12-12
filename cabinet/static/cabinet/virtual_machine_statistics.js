@@ -1,4 +1,4 @@
-const statistics = document.querySelector("[data-vm-statistics]");
+const statistics = document.querySelector("[data-statistics-url]");
 const statusLine = statistics.querySelector("[data-statistics-status]");
 const periods = [...statistics.querySelectorAll("[data-period]")];
 const charts = [...statistics.querySelectorAll("[data-chart]")];
@@ -6,6 +6,7 @@ const series = {
     cpu: ["cpu"],
     ram: ["ram"],
     disk: ["diskread", "diskwrite"],
+    diskspace: ["diskspace"],
     network: ["netin", "netout"],
 };
 const colours = ["#79e5da", "#f4ca86"];
@@ -97,18 +98,20 @@ function drawCharts() {
     charts.forEach(drawChart);
 }
 
-async function loadPeriod(selected) {
+async function loadPeriod(selected, refresh = false) {
     request?.abort();
     const current = new AbortController();
     request = current;
     period = selected;
-    points = [];
-    statusLine.textContent = "Загружаем статистику…";
-    periods.forEach(button => button.setAttribute("aria-pressed", button.dataset.period === selected));
-    drawCharts();
+    if (!refresh) {
+        points = [];
+        statusLine.textContent = "Загружаем статистику…";
+        periods.forEach(button => button.setAttribute("aria-pressed", button.dataset.period === selected));
+        drawCharts();
+    }
 
     try {
-        const url = new URL(statistics.dataset.vmStatistics, location.href);
+        const url = new URL(statistics.dataset.statisticsUrl, location.href);
         url.searchParams.set("period", selected);
         const response = await fetch(url, { signal: current.signal, redirect: "error" });
         if (!response.ok) {
@@ -119,7 +122,7 @@ async function loadPeriod(selected) {
             return;
         }
         points = data.points;
-        statusLine.textContent = "";
+        statusLine.textContent = data.stale ? "Показаны последние сохранённые данные." : "";
         drawCharts();
     } catch {
         if (!current.signal.aborted) {
@@ -131,3 +134,11 @@ async function loadPeriod(selected) {
 periods.forEach(button => button.addEventListener("click", () => loadPeriod(button.dataset.period)));
 new ResizeObserver(drawCharts).observe(statistics);
 loadPeriod(period);
+
+if (statistics.hasAttribute("data-auto-refresh")) {
+    window.setInterval(() => {
+        if (document.visibilityState === "visible") {
+            loadPeriod(period, true);
+        }
+    }, 60000);
+}

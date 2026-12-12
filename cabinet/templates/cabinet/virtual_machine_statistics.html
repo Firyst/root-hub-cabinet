@@ -1,14 +1,6 @@
 <section class="cabinet-section machine-statistics" aria-labelledby="vm-statistics-title"
-         data-vm-statistics="{% url 'cabinet:virtual-machine-statistics' machine.pk %}">
-    <div class="machine-statistics-header">
-        <h2 id="vm-statistics-title">Статистика использования</h2>
-        <div class="machine-statistics-periods" role="group" aria-label="Период статистики">
-            <button type="button" data-period="hour" aria-pressed="true">Час</button>
-            <button type="button" data-period="day" aria-pressed="false">Сутки</button>
-            <button type="button" data-period="week" aria-pressed="false">Неделя</button>
-        </div>
-    </div>
-    <p class="machine-statistics-status" data-statistics-status role="status">Загружаем статистику…</p>
+         data-statistics-url="{% url 'cabinet:virtual-machine-statistics' machine.pk %}">
+    {% include "cabinet/statistics_header.html" with title_id="vm-statistics-title" title="Статистика использования" only %}
     <div class="machine-chart-grid">
         <article class="machine-chart">
             <h3>CPU</h3>

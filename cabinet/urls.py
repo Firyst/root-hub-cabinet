@@ -2,7 +2,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from .views import (
-    CabinetView, SectionView, VirtualMachineChangeView, VirtualMachineConsoleView, VirtualMachineCreateView,
+    CabinetView, NodeHistoryView, NodeMetricsView, NodeStatusView, SectionView, VirtualMachineChangeView, VirtualMachineConsoleView, VirtualMachineCreateView,
     VirtualMachineDeleteView, VirtualMachineLiveView, VirtualMachinePowerStatusView, VirtualMachinePowerView,
     VirtualMachineStatisticsView, VirtualMachineView,
 )
@@ -13,6 +13,9 @@ urlpatterns = [
     path("", CabinetView.as_view(), name="home"),
     path("login/", LoginView.as_view(template_name="cabinet/login.html"), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
+    path("node-status/", NodeStatusView.as_view(), name="node-status"),
+    path("node-status/live/", NodeMetricsView.as_view(), name="node-metrics"),
+    path("node-status/history/", NodeHistoryView.as_view(), name="node-history"),
     path("virtual-machines/create/", VirtualMachineCreateView.as_view(), name="virtual-machine-create"),
     path("virtual-machines/live/", VirtualMachineLiveView.as_view(), name="virtual-machines-live"),
     path("virtual-machines/<int:pk>/live/", VirtualMachineLiveView.as_view(), name="virtual-machine-live"),

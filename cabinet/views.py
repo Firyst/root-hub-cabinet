@@ -14,6 +14,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView, View
 
+from . import node_status
 from .deletion import DeletionError, request_remote_deletion
 from .forms import VirtualMachineChangeForm, VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachine, VirtualMachineChange, VirtualMachineRequest
@@ -26,6 +27,10 @@ from .quotas import quota_is_expired, quota_problem, vm_quota_state
 from .reconfiguration import FIELDS
 
 SECTIONS = {
+    "node-status": {
+        "title": "Состояние ноды",
+        "description": "Нагрузка и статистика сервера.",
+    },
     "virtual-machines": {
         "title": "Виртуальные машины",
         "description": "Ваши ВМ и их идентификаторы.",
@@ -50,6 +55,32 @@ class CabinetView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(sections=SECTIONS, **kwargs)
+
+
+@method_decorator(never_cache, name="dispatch")
+class NodeStatusView(CabinetView):
+    template_name = "cabinet/node_status.html"
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(section="node-status", **node_status.snapshot(), **kwargs)
+
+
+@method_decorator(never_cache, name="dispatch")
+class NodeMetricsView(LoginRequiredMixin, View):
+    def get(self, request):
+        return render(request, "cabinet/node_metrics.html", node_status.snapshot())
+
+
+@method_decorator(never_cache, name="dispatch")
+class NodeHistoryView(LoginRequiredMixin, View):
+    def get(self, request):
+        period = request.GET.get("period", "hour")
+        if period not in HISTORY_PERIODS:
+            return JsonResponse({"error": "Неизвестный период."}, status=400)
+        points, fresh = node_status.history(period)
+        if points is None:
+            return JsonResponse({"error": "Не удалось загрузить статистику Proxmox."}, status=502)
+        return JsonResponse({"points": points, "stale": not fresh})
 
 
 class SectionView(CabinetView):

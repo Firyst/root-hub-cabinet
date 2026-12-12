@@ -1,0 +1,42 @@
+{% load resource_amounts %}
+<section class="cabinet-section node-overview" aria-labelledby="node-status-title">
+    <div class="node-overview-heading">
+        <h1 id="node-status-title">Состояние ноды</h1>
+        {% if node_status_fresh %}
+            <span class="machine-status machine-status-running">Нода отвечает</span>
+        {% else %}
+            <span class="machine-status machine-status-paused">Нет ответа от Proxmox</span>
+        {% endif %}
+    </div>
+    <dl class="node-summary">
+        <div>
+            <dt>Аптайм</dt>
+            <dd>{{ node_metrics.uptime|uptime_duration }}</dd>
+        </div>
+        {% if node_metrics %}
+            <div>
+                <dt>{% if node_status_fresh %}Обновлено{% else %}Последние данные{% endif %}</dt>
+                <dd><time datetime="{{ node_metrics.updated_at|date:'c' }}">{{ node_metrics.updated_at|date:"H:i" }}</time></dd>
+            </div>
+        {% endif %}
+    </dl>
+</section>
+
+<dl class="node-metrics">
+    <div class="node-metric">
+        <dt>CPU</dt>
+        <dd>{% if node_metrics.cpu_percent is not None %}{{ node_metrics.cpu_percent|floatformat:1 }}%{% else %}—{% endif %}</dd>
+        {% if node_metrics.cpu_threads %}<dd class="node-metric-detail">Логических ядер {{ node_metrics.cpu_threads }}</dd>{% endif %}
+    </div>
+    {% include "cabinet/node_capacity.html" with label="ОЗУ" capacity=node_metrics.ram only %}
+    {% include "cabinet/node_capacity.html" with label="Хранилище ВМ" capacity=node_metrics.storage only %}
+    <div class="node-metric">
+        <dt>Load average</dt>
+        <dd>
+            {% if node_metrics.load %}
+                {{ node_metrics.load.0|floatformat:2 }} / {{ node_metrics.load.1|floatformat:2 }} / {{ node_metrics.load.2|floatformat:2 }}
+            {% else %}—{% endif %}
+        </dd>
+        <dd class="node-metric-detail">1, 5 и 15 минут</dd>
+    </div>
+</dl>

@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+PROXMOX_STATUS_NODE = os.environ.get("PROXMOX_STATUS_NODE", "server01")
+PROXMOX_STATUS_STORAGE = os.environ.get("PROXMOX_STATUS_STORAGE", "local-zfs")
 PROXMOX_API_ENV = Path(os.environ.get("PROXMOX_API_ENV", BASE_DIR / ".secrets/proxmox-api.env"))
 PROXMOX_CONSOLE_ENV = Path(os.environ.get(
     "PROXMOX_CONSOLE_ENV", BASE_DIR / ".secrets/proxmox-console.env"

@@ -789,6 +789,104 @@
 .machine-state,
 .machine-info,
 .machine-tools,
+.node-dashboard {
+    display: grid;
+    min-width: 0;
+    gap: 1.25rem;
+}
+
+.node-overview {
+    background: radial-gradient(ellipse at top right, #123c3c 0, transparent 70%), var(--panel);
+}
+
+.node-overview-heading,
+.node-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem 1.5rem;
+}
+
+.node-overview-heading {
+    justify-content: space-between;
+}
+
+.node-summary {
+    gap: 0.85rem 2.5rem;
+    margin: 1.25rem 0 0;
+}
+
+.node-summary dt,
+.node-metric dt,
+.node-metric .node-metric-detail {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.node-summary dd {
+    margin: 0.25rem 0 0;
+    font-size: 1.15rem;
+}
+
+.node-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 0.9rem;
+    margin: 1rem 0 0;
+}
+
+.node-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 8.4rem;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.65rem;
+    background: var(--panel);
+}
+
+.node-metric dd {
+    margin: 0;
+    font-size: clamp(1.2rem, 2.4vw, 1.65rem);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.node-metric .node-metric-meter {
+    margin-top: auto;
+    font-size: 0;
+}
+
+.node-metric meter {
+    width: 100%;
+    height: 0.35rem;
+}
+
+.node-metric meter::-webkit-meter-bar {
+    height: 0.35rem;
+    border: 0;
+    background: #202f30;
+}
+
+.node-metric meter::-webkit-meter-optimum-value {
+    background: var(--aqua);
+}
+
+.node-metric meter::-moz-meter-bar {
+    background: var(--aqua);
+}
+
+.node-history.machine-statistics {
+    margin-top: 0;
+}
+
+.node-history .machine-chart canvas {
+    height: clamp(9.5rem, 19vw, 15rem);
+}
+
 .machine-statistics {
     min-width: 0;
     padding: clamp(1rem, 2.5vw, 1.65rem);

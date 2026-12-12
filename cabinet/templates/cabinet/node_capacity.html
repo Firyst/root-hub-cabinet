@@ -1,0 +1,13 @@
+{% load l10n %}
+<div class="node-metric">
+    <dt>{{ label }}</dt>
+    {% if capacity %}
+        <dd>{{ capacity.percent|floatformat:1 }}%</dd>
+        <dd class="node-metric-detail">{{ capacity.used_gib|floatformat:1 }} из {{ capacity.total_gib|floatformat:1 }} ГиБ</dd>
+        <dd class="node-metric-meter">
+            <meter min="0" max="100" value="{{ capacity.percent|unlocalize }}" aria-label="{{ label }}"></meter>
+        </dd>
+    {% else %}
+        <dd>—</dd>
+    {% endif %}
+</div>

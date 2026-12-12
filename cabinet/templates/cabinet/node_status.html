@@ -1,0 +1,41 @@
+{% extends "cabinet/layout.html" %}
+{% load static %}
+{% block title %}Состояние ноды{% endblock %}
+{% block scripts %}
+    <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=4" defer></script>
+    <script src="{% static 'cabinet/virtual_machine_statistics.js' %}?v=2" defer></script>
+{% endblock %}
+{% block content %}
+    <div class="node-dashboard">
+        <div data-node-live="{% url 'cabinet:node-metrics' %}">
+            {% include "cabinet/node_metrics.html" %}
+        </div>
+
+        <section class="cabinet-section machine-statistics node-history" aria-labelledby="node-history-title"
+                 data-statistics-url="{% url 'cabinet:node-history' %}" data-auto-refresh>
+            {% include "cabinet/statistics_header.html" with title_id="node-history-title" title="История нагрузки" only %}
+            <div class="machine-chart-grid">
+                <article class="machine-chart">
+                    <h3>CPU</h3>
+                    <div class="machine-chart-key">Загрузка, %</div>
+                    <canvas data-chart="cpu" role="img" aria-label="Загрузка CPU ноды"></canvas>
+                </article>
+                <article class="machine-chart">
+                    <h3>ОЗУ</h3>
+                    <div class="machine-chart-key">Использование, %</div>
+                    <canvas data-chart="ram" role="img" aria-label="Использование ОЗУ ноды"></canvas>
+                </article>
+                <article class="machine-chart">
+                    <h3>Системный раздел</h3>
+                    <div class="machine-chart-key">Занято, %</div>
+                    <canvas data-chart="diskspace" role="img" aria-label="Заполнение системного раздела"></canvas>
+                </article>
+                <article class="machine-chart">
+                    <h3>Сеть</h3>
+                    <div class="machine-chart-key"><span>Входящий</span><span>Исходящий</span> КиБ/с</div>
+                    <canvas data-chart="network" role="img" aria-label="Входящий и исходящий трафик ноды"></canvas>
+                </article>
+            </div>
+        </section>
+    </div>
+{% endblock %}
