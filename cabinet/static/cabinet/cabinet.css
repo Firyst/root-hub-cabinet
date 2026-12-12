@@ -247,7 +247,7 @@
     border: 1px solid var(--edge);
     border-radius: 0.875rem;
     background: linear-gradient(90deg, #081214, #0812149e 60%, #08121429),
-        #081214 url("../landing/images/horizon.webp") center 61% / cover no-repeat;
+        #081214 var(--cabinet-banner-image, url("../landing/images/horizon.webp")) center 61% / cover no-repeat;
 }
 
 .cabinet-welcome h1,
@@ -724,7 +724,7 @@
 
     .cabinet-welcome {
         background-image: linear-gradient(90deg, #081214, #08121480),
-            url("../landing/images/horizon-phone.webp");
+            var(--cabinet-banner-image, url("../landing/images/horizon-phone.webp"));
     }
 }
 
@@ -796,7 +796,7 @@
 }
 
 .node-overview {
-    background: radial-gradient(ellipse at top right, #123c3c 0, transparent 70%), var(--panel);
+    --cabinet-banner-image: url("node-banner.webp");
 }
 
 .node-overview-heading,
