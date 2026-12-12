@@ -1,0 +1,30 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Управление{% endblock %}
+{% block content %}
+    <section class="cabinet-welcome">
+        <div class="management-heading">
+            <h1>Управление</h1>
+            <a class="hero-button hero-button-primary" href="{% url 'cabinet:invite-create' %}">Создать инвайт</a>
+        </div>
+    </section>
+    <section class="cabinet-section management-panel" aria-labelledby="management-accounts">
+        <h2 id="management-accounts">Аккаунты</h2>
+        <ul class="management-list">
+            {% for account in accounts %}
+                <li>
+                    <a href="{% url 'cabinet:manage-account' account.pk %}">
+                        <strong>{{ account.username }}</strong>
+                        <span>ВМ {{ account.machine_total }}</span>
+                        {% if account.is_active %}
+                            <span class="machine-status machine-status-running">Активен</span>
+                        {% elif account.invitation %}
+                            <span class="machine-status machine-status-paused">{{ account.invitation.status_label }}</span>
+                        {% else %}
+                            <span class="machine-status">Отключён</span>
+                        {% endif %}
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endblock %}

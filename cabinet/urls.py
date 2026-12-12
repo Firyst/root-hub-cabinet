@@ -1,6 +1,7 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
+from .management_views import AcceptInvitationView, InviteCreateView, ManageAccountView, ManagementIndexView
 from .views import (
     CabinetView, NodeHistoryView, NodeMetricsView, NodeStatusView, SectionView, VirtualMachineChangeView, VirtualMachineConsoleView, VirtualMachineCreateView,
     VirtualMachineDeleteView, VirtualMachineLiveView, VirtualMachinePowerStatusView, VirtualMachinePowerView,
@@ -13,6 +14,10 @@ urlpatterns = [
     path("", CabinetView.as_view(), name="home"),
     path("login/", LoginView.as_view(template_name="cabinet/login.html"), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
+    path("invite/", AcceptInvitationView.as_view(), name="invitation-accept"),
+    path("management/", ManagementIndexView.as_view(), name="management"),
+    path("management/invite/", InviteCreateView.as_view(), name="invite-create"),
+    path("management/accounts/<int:pk>/", ManageAccountView.as_view(), name="manage-account"),
     path("node-status/", NodeStatusView.as_view(), name="node-status"),
     path("node-status/live/", NodeMetricsView.as_view(), name="node-metrics"),
     path("node-status/history/", NodeHistoryView.as_view(), name="node-history"),

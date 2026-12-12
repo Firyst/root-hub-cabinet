@@ -23,6 +23,9 @@
             {% for slug, item in sections.items %}
                 <a href="{% url 'cabinet:section' slug %}"{% if section == slug %} aria-current="page"{% endif %}>{{ item.title }}</a>
             {% endfor %}
+            {% if user.is_superuser %}
+                <a href="{% url 'cabinet:management' %}"{% if section == "management" %} aria-current="page"{% endif %}>Управление</a>
+            {% endif %}
         </nav>
 
         <main class="cabinet-main">

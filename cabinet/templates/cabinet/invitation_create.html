@@ -1,0 +1,13 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Создать инвайт{% endblock %}
+{% block content %}
+    <section class="cabinet-section management-panel">
+        <h1>Создать инвайт</h1>
+        <form class="management-form" method="post">
+            {% csrf_token %}
+            {% include "cabinet/management_fields.html" %}
+            <button class="hero-button hero-button-primary" type="submit">Выпустить приглашение</button>
+        </form>
+        <a class="back-link" href="{% url 'cabinet:management' %}">К управлению</a>
+    </section>
+{% endblock %}

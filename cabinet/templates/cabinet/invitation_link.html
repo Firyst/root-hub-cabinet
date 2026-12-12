@@ -1,0 +1,15 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Инвайт готов{% endblock %}
+{% block content %}
+    <section class="cabinet-section management-panel">
+        <h1>Инвайт для {{ account.username }}</h1>
+        <p>Скопируй ссылку и отправь получателю. Кабинет показывает её только при выпуске.</p>
+        <div class="management-form">
+            <div class="form-field">
+                <label for="invite-url">Ссылка активации</label>
+                <input id="invite-url" type="text" value="{{ invite_url }}" readonly spellcheck="false">
+            </div>
+            <a class="hero-button hero-button-primary" href="{% url 'cabinet:manage-account' account.pk %}">К аккаунту</a>
+        </div>
+    </section>
+{% endblock %}

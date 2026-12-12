@@ -1,0 +1,43 @@
+{% extends "cabinet/document.html" %}
+{% load static %}
+{% block title %}Приглашение в кабинет{% endblock %}
+{% block scripts %}
+    {% if not account and not invalid %}
+        <script src="{% static 'cabinet/invitation_accept.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
+{% block body %}
+    <div class="page-background" aria-hidden="true"></div>
+    <main class="login-page">
+        <section class="login-card">
+            {% url 'landing' as landing_url %}
+            {% include "cabinet/brand.html" with brand_url=landing_url only %}
+            <h1>Приглашение в кабинет</h1>
+            {% if invalid %}
+                <p>Приглашение недоступно. Попроси администратора выпустить новое.</p>
+            {% elif account %}
+                <p>Логин <strong>{{ account.username }}</strong></p>
+                <form class="login-form" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="token" value="{{ token }}">
+                    {{ form.non_field_errors }}
+                    {% for field in form %}
+                        <div class="form-field">
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {{ field.errors }}
+                        </div>
+                    {% endfor %}
+                    <button class="hero-button hero-button-primary" name="activate" value="1">Активировать аккаунт</button>
+                </form>
+            {% else %}
+                <p data-invite-status>Открой ссылку из приглашения.</p>
+                <form method="post" data-invite-open hidden>
+                    {% csrf_token %}
+                    <input type="hidden" name="token">
+                </form>
+            {% endif %}
+            <a class="back-link" href="{% url 'cabinet:login' %}">На страницу входа</a>
+        </section>
+    </main>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "cabinet/layout.html" %}
+{% load l10n %}
+{% block title %}Аккаунт {{ account.username }}{% endblock %}
+{% block content %}
+    <section class="cabinet-welcome">
+        <div class="management-heading">
+            <h1>{{ account.username }}</h1>
+            <a class="hero-button hero-button-secondary" href="{% url 'cabinet:management' %}">К аккаунтам</a>
+        </div>
+    </section>
+    {% for message in messages %}<p class="machine-action-message" role="status">{{ message }}</p>{% endfor %}
+
+    {% if invite %}
+        <section class="cabinet-section management-panel" aria-labelledby="account-invite">
+            <h2 id="account-invite">Приглашение</h2>
+            <p>{{ invite.status_label }}{% if invite.token_hash %} до <time datetime="{{ invite.expires_at|date:'c' }}">{{ invite.expires_at|date:"d.m.Y, H:i T" }}</time>{% endif %}</p>
+            {% if not invite.accepted_at and not account.is_active and not account.has_usable_password %}
+                <form class="management-actions" method="post">
+                    {% csrf_token %}
+                    <button class="hero-button hero-button-secondary" name="action" value="reissue">Выпустить на 7 дней</button>
+                    {% if invite.token_hash %}
+                        <button class="hero-button hero-button-secondary" name="action" value="revoke">Отозвать</button>
+                    {% endif %}
+                </form>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <section class="cabinet-section management-panel" aria-label="Квота аккаунта">
+        {% include "cabinet/virtual_machine_quota.html" with summary=quota_summary pending_requests=pending_requests quota=quota quota_expired=quota_expired only %}
+        <form class="management-form" method="post">
+            {% csrf_token %}
+            {% include "cabinet/management_fields.html" with form=quota_form only %}
+            <button class="hero-button hero-button-primary" name="action" value="quota">Сохранить квоту</button>
+        </form>
+    </section>
+
+    <section class="cabinet-section management-panel" aria-labelledby="account-machines">
+        <h2 id="account-machines">Виртуальные машины</h2>
+        {% if machines %}
+            <ul class="management-list">
+                {% for machine in machines %}
+                    <li><div class="management-machine"><strong>{{ machine.name }}</strong><span>ID {{ machine.vmid|unlocalize }}</span><span>{{ machine.get_status_display }}</span></div></li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>ВМ ещё не назначены.</p>
+        {% endif %}
+        <form class="management-form" method="post">
+            {% csrf_token %}
+            <div class="form-field">
+                <label for="{{ transfer_form.machine.id_for_label }}">Передать существующую ВМ аккаунту {{ account.username }}</label>
+                {{ transfer_form.machine }}
+                {{ transfer_form.machine.errors }}
+            </div>
+            <p class="management-note">Меняется владелец в кабинете. Пользователи, пароли и SSH-ключи внутри ВМ остаются прежними.</p>
+            <button class="hero-button hero-button-primary" name="action" value="transfer">Передать ВМ</button>
+        </form>
+    </section>
+{% endblock %}

@@ -7,6 +7,9 @@
             {% url 'landing' as landing_url %}
             {% include "cabinet/brand.html" with brand_url=landing_url only %}
             <h1>Вход в кабинет</h1>
+            {% for message in messages %}
+                <p class="machine-action-message" role="status">{{ message }}</p>
+            {% endfor %}
             <form class="login-form" method="post">
                 {% csrf_token %}
                 {% if form.non_field_errors %}
