@@ -4,7 +4,7 @@ import secrets
 import string
 import subprocess
 from datetime import timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from django.conf import settings
 from django.db import transaction
@@ -71,7 +71,24 @@ def provision_target(disk_mib):
     storage = client.get(f"{base}/storage/{STORAGE}/status")
     if not storage.get("active") or not storage.get("enabled"):
         raise ProvisionError("Хранилище local-zfs недоступно.")
+    verify_local_bridges(client, config)
     return node, used
+
+
+def verify_local_bridges(client, config):
+    for key, value in config.items():
+        if not re.fullmatch(r"net[0-9]+", key) or not isinstance(value, str):
+            continue
+        options = dict(part.split("=", 1) for part in value.split(",") if "=" in part)
+        bridge = options.get("bridge", "")
+        if not re.fullmatch(r"vmbr[0-9]+", bridge):
+            continue
+        path = f"/sdn/zones/localnetwork/{bridge}"
+        if options.get("tag", "").isdigit():
+            path += f"/{options['tag']}"
+        permissions = client.get(f"/access/permissions?{urlencode({'path': path})}")
+        if "SDN.Use" not in permissions.get(path, {}):
+            raise ProvisionError(f"У токена Proxmox нет права SDN.Use на {path}.")
 
 
 def guest_path(job):

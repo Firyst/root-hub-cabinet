@@ -1,7 +1,7 @@
 {% extends "cabinet/layout.html" %}
 {% block title %}ВМ создаётся{% endblock %}
 {% block content %}
-    <section class="cabinet-section machine-detail">
+    <section class="cabinet-section machine-detail machine-created">
         <h1>ВМ «{{ machine.name }}» создаётся</h1>
         <p>Сохрани временный пароль. Он показывается только один раз. При первом входе система попросит сменить его.</p>
         <p>Пользователь <code>{{ machine.guest_username }}</code></p>

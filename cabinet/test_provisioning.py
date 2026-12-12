@@ -22,6 +22,15 @@ class ProvisioningTests(TestCase):
         ]
         self.assertEqual(provision_target(16384), ("pve1", {888, 101}))
 
+        path = "/sdn/zones/localnetwork/vmbr100"
+        bridge_config = {**config, "tags": "root-hub-ready", "net0": "virtio=BC:24:11:00:00:01,bridge=vmbr100"}
+        replies = [[vm], bridge_config, {"active": 1, "enabled": 1}]
+        api.get.side_effect = [*replies, {path: {}}]
+        with self.assertRaisesMessage(ProvisionError, f"нет права SDN.Use на {path}"):
+            provision_target(16384)
+        api.get.side_effect = [*replies, {path: {"SDN.Use": 1}}]
+        self.assertEqual(provision_target(16384), ("pve1", {888}))
+
     def setUp(self):
         owner = get_user_model().objects.create_user(username="firyst")
         self.machine = VirtualMachine.objects.create(

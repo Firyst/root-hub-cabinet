@@ -851,6 +851,10 @@
     gap: 0.6rem;
 }
 
+.machine-created .form-field {
+    margin: 0.75rem 0 1.25rem;
+}
+
 [data-create-confirmation] .machine-dialog-actions {
     margin-top: 1rem;
     gap: 1rem;
