@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+TASKS_WORKER_TOKEN = os.environ.get("TASKS_WORKER_TOKEN", "")
 PROXMOX_STATUS_NODE = os.environ.get("PROXMOX_STATUS_NODE", "server01")
 PROXMOX_STATUS_STORAGE = os.environ.get("PROXMOX_STATUS_STORAGE", "local-zfs")
 PROXMOX_API_ENV = Path(os.environ.get("PROXMOX_API_ENV", BASE_DIR / ".secrets/proxmox-api.env"))

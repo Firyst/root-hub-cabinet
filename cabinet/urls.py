@@ -7,6 +7,7 @@ from .task_views import (
     TaskCancelView, TaskCreateView, TaskDetailLiveView, TaskDetailView, TaskEnvironmentsView, TaskResultView,
     TasksLiveView, TasksView,
 )
+from .task_worker_api import mock_worker_poll
 from .views import (
     CabinetView, NodeHistoryView, NodeMetricsView, NodeStatusView, SectionView, VirtualMachineChangeView, VirtualMachineConsoleView, VirtualMachineCreateView,
     VirtualMachineDeleteView, VirtualMachineLiveView, VirtualMachinePowerStatusView, VirtualMachinePowerView,
@@ -24,6 +25,7 @@ urlpatterns = [
     path("management/invite/", InviteCreateView.as_view(), name="invite-create"),
     path("management/accounts/<int:pk>/", ManageAccountView.as_view(), name="manage-account"),
     path("tasks/", TasksView.as_view(), name="tasks"),
+    path("tasks/worker/poll/", mock_worker_poll, name="task-worker-poll"),
     path("tasks/live/", TasksLiveView.as_view(), name="tasks-live"),
     path("tasks/create/", TaskCreateView.as_view(), name="task-create"),
     path("tasks/environments/", TaskEnvironmentsView.as_view(), name="task-environments"),

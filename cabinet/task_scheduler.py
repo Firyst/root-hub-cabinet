@@ -197,8 +197,8 @@ def preempt_for(job, attempts, metrics, devices, now):
 def schedule(worker_id, now, metrics, devices, cpu_threshold, ports):
     attempts = list(TaskAttempt.objects.filter(finished_at__isnull=True).select_related("job").order_by("started_at", "pk"))
     reserved_devices = set()
-    queued = TaskJob.objects.filter(state=State.QUEUED).order_by("priority", "created_at", "pk")
-    for job in queued.iterator():
+    queued = list(TaskJob.objects.filter(state=State.QUEUED).order_by("priority", "created_at", "pk"))
+    for job in queued:
         deadline = now + timedelta(minutes=job.max_minutes)
         if not can_reserve(job, now, deadline):
             wait_for(job, "Недостаточно GPU-часов для указанного времени работы.")
@@ -209,6 +209,13 @@ def schedule(worker_id, now, metrics, devices, cpu_threshold, ports):
         if not job.gpu_count and metrics["load"][0] / metrics["cpus"] >= cpu_threshold:
             wait_for(job, "Высокая нагрузка CPU.")
             continue
+        port = None
+        if job.container_port is not None:
+            occupied = {attempt.host_port for attempt in attempts}
+            port = next((candidate for candidate in ports if candidate not in occupied), None)
+            if port is None:
+                wait_for(job, "Ожидает свободный внешний порт.")
+                continue
         free = available_devices(attempts, devices)
         available = [device for device in free if device not in reserved_devices]
         if len(available) < job.gpu_count or not resources_fit(job, attempts, metrics):
@@ -217,11 +224,4 @@ def schedule(worker_id, now, metrics, devices, cpu_threshold, ports):
             if len(available) < job.gpu_count:
                 reserved_devices.update(available)
             continue
-        port = None
-        if job.container_port is not None:
-            occupied = {attempt.host_port for attempt in attempts}
-            port = next((candidate for candidate in ports if candidate not in occupied), None)
-            if port is None:
-                wait_for(job, "Ожидает свободный внешний порт.")
-                continue
         attempts.append(start_attempt(job, worker_id, now, deadline, available[:job.gpu_count], port))

@@ -249,6 +249,34 @@ class TaskSchedulerTests(TestCase):
         self.step(config=config)
         self.assertEqual(second.attempts.get().host_port, 45000)
 
+    def test_port_blocked_urgent_job_does_not_evict_background_job(self):
+        config = MockConfig(gpu_count=1, ports=range(45000, 45001))
+        background = self.job(priority=Priority.BACKGROUND, resumable=True, container_port=80)
+        self.step(config=config)
+        urgent = self.job(priority=Priority.URGENT, container_port=443)
+        self.step(config=config)
+        self.assertEqual(self.state(background), State.RUNNING)
+        self.assertEqual(self.state(urgent), State.QUEUED)
+        self.assertIn("порт", urgent.wait_reason)
+
+    def test_gpu_quota_comes_back_at_moscow_midnight_on_the_first(self):
+        self.quota.monthly_gpu_hours = 1
+        self.quota.save()
+        old = self.job()
+        self.now = datetime(2026, 12, 30, 20, tzinfo=timezone.utc)
+        self.step()
+        first_attempt = old.attempts.get()
+        cancel_job(old.pk, now=self.now)
+        self.step(seconds=3600)
+        self.assertEqual(first_attempt.charges.get().used_seconds, 3600)
+        next_job = self.job()
+        self.step()
+        self.assertEqual(self.state(next_job), State.QUEUED)
+        self.now = datetime(2026, 12, 31, 20, 59, 59, tzinfo=timezone.utc)
+        self.step()
+        self.assertEqual(self.state(next_job), State.RUNNING)
+        self.assertEqual(quota_status(self.owner.pk, self.now)["used"], 0)
+
     def test_failed_device_is_not_reallocated(self):
         first = self.job(2)
         self.step()

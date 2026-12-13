@@ -28,7 +28,7 @@ def dashboard(owner):
     now = timezone.now()
     node = latest_node()
     metrics = node.metrics if node else {}
-    fresh = bool(node and node.updated_at and node.updated_at >= now - timedelta(seconds=15))
+    fresh = bool(node and node.lease_until and node.lease_until > now and node.updated_at >= now - timedelta(seconds=15))
     active = TaskAttempt.objects.filter(finished_at__isnull=True).select_related("job__owner")
     occupied = {device: attempt for attempt in active for device in attempt.gpu_ids}
     gpus = [{**card, "attempt": occupied.get(card["id"])} for card in metrics.get("gpus", ())]
