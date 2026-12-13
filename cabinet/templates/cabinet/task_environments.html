@@ -8,7 +8,7 @@
                 <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-create' %}">К созданию задачи</a>
             </div>
             <p>Общая база <code>{{ base_image }}</code>. Тестовый воркер имитирует сборку.</p>
-            <form class="management-form" method="post" enctype="multipart/form-data">
+            <form class="management-form management-form--stacked" method="post" enctype="multipart/form-data">
                 {% csrf_token %}
                 {% include "cabinet/management_fields.html" with form=form only %}
                 <button class="hero-button hero-button-primary" type="submit">Добавить окружение</button>

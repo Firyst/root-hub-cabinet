@@ -7,7 +7,7 @@
             <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">К задачам</a>
         </div>
         <p><a href="{% url 'cabinet:task-environments' %}">Управление окружениями</a></p>
-        <form class="management-form" method="post">
+        <form class="management-form management-form--stacked" method="post">
             {% csrf_token %}
             {% include "cabinet/management_fields.html" with form=form only %}
             <button class="hero-button hero-button-primary" type="submit">Добавить в очередь</button>

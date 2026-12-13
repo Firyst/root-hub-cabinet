@@ -1221,6 +1221,44 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
 }
 
+/* Task forms keep one field per row at every viewport width. */
+.management-form--stacked {
+    max-width: 36rem;
+    gap: 1.25rem;
+}
+
+.management-form--stacked .management-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.125rem;
+}
+
+.management-form--stacked .form-field :is(input, select) {
+    min-width: 0;
+}
+
+.management-form--stacked .form-field:has(input[type="checkbox"]) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.6rem;
+}
+
+.management-form--stacked .form-field input[type="checkbox"] {
+    grid-area: 1 / 1;
+    width: 1.125rem;
+    min-height: 1.125rem;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--aqua);
+}
+
+.management-form--stacked .form-field:has(input[type="checkbox"]) label {
+    grid-area: 1 / 2;
+}
+
+.management-form--stacked .form-field:has(input[type="checkbox"]) :is(small, .errorlist) {
+    grid-column: 2;
+}
+
 .management-form .hero-button {
     justify-self: start;
 }

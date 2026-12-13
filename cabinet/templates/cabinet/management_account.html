@@ -37,7 +37,7 @@
 
     <section class="cabinet-section management-panel" aria-labelledby="account-task-quota">
         <h2 id="account-task-quota">Квота задач</h2>
-        <form class="management-form" method="post">
+        <form class="management-form management-form--stacked" method="post">
             {% csrf_token %}
             {% include "cabinet/management_fields.html" with form=task_quota_form only %}
             <button class="hero-button hero-button-primary" name="action" value="task-quota">Сохранить квоту GPU-часов</button>
