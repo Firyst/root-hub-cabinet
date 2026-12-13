@@ -5,7 +5,7 @@
         <section class="cabinet-welcome">
             <div class="management-heading">
                 <h1>Volumes</h1>
-                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-create' %}">К созданию задачи</a>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К созданию задачи</span></a>
             </div>
             <dl class="node-summary">
                 <div>
@@ -21,7 +21,7 @@
             <form class="management-form management-form--stacked" method="post">
                 {% csrf_token %}
                 {% include "cabinet/management_fields.html" with form=form only %}
-                <button class="hero-button hero-button-primary" type="submit">Создать том</button>
+                <button class="hero-button hero-button-primary" type="submit">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Создать том</span></button>
             </form>
         </section>
 
@@ -43,9 +43,9 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <button class="hero-button hero-button-secondary" type="submit">Сохранить</button>
+                            <button class="hero-button hero-button-secondary" type="submit">{% include 'cabinet/task_icon.html' with icon='save' only %}<span>Сохранить</span></button>
                         </form>
-                        <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volume-clear' volume.pk %}">Очистить том</a>
+                        <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volume-clear' volume.pk %}">{% include 'cabinet/task_icon.html' with icon='clear' only %}<span>Очистить том</span></a>
                     </div>
                 </article>
             {% empty %}<p>У вас пока нет томов.</p>{% endfor %}

@@ -31,11 +31,11 @@
         {% if can_cancel %}
             <form method="post" action="{% url 'cabinet:task-cancel' job.pk %}">
                 {% csrf_token %}
-                <button class="hero-button hero-button-secondary" type="submit">Отменить задачу</button>
+                <button class="hero-button hero-button-secondary" type="submit">{% include 'cabinet/task_icon.html' with icon='cancel' only %}<span>Отменить задачу</span></button>
             </form>
         {% endif %}
         {% if job.result %}
-            <a class="hero-button hero-button-primary" href="{% url 'cabinet:task-result' job.pk %}">Скачать результат</a>
+            <a class="hero-button hero-button-primary" href="{% url 'cabinet:task-result' job.pk %}">{% include 'cabinet/task_icon.html' with icon='download' only %}<span>Скачать результат</span></a>
         {% endif %}
     </div>
 </section>

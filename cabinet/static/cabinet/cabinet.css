@@ -1453,24 +1453,32 @@
 
 .task-create-nav {
     display: grid;
-    justify-items: end;
     gap: 0.75rem;
 }
 
-.task-create-nav .management-actions {
-    justify-content: end;
+.task-create-nav .hero-button {
+    justify-content: flex-start;
+    min-width: 0;
+    text-align: start;
+}
+
+.task-create-tile:has(> .machine-tool-icon) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.6rem;
 }
 
 .management-choice-field {
     min-width: 0;
     margin: 0;
-    padding: 0;
-    border: 0;
+    padding: 0.65rem 0.85rem 0.85rem;
+    border: 1px solid var(--edge);
+    border-radius: 0.375rem;
+    background: #04090a;
 }
 
 .management-choice-field legend {
-    padding: 0;
-    margin-bottom: 0.45rem;
+    padding: 0 0.35rem;
     color: var(--muted);
     font-size: 0.875rem;
 }

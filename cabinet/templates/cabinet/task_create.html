@@ -5,17 +5,15 @@
         <div class="management-heading">
             <h1>Создать задачу</h1>
             <div class="task-create-nav">
-                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">К задачам</a>
-                <div class="management-actions">
-                    <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-environments' %}">Управление окружениями</a>
-                    <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">Управление хранилищем</a>
-                </div>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К задачам</span></a>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-environments' %}">{% include 'cabinet/task_icon.html' with icon='environment' only %}<span>Управление окружениями</span></a>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">{% include 'cabinet/task_icon.html' with icon='storage' only %}<span>Управление хранилищем</span></a>
             </div>
         </div>
         <form class="management-form management-form--stacked" method="post">
             {% csrf_token %}
             {% include "cabinet/management_fields.html" with form=form only %}
-            <button class="hero-button hero-button-primary" type="submit">Добавить в очередь</button>
+            <button class="hero-button hero-button-primary" type="submit">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Добавить в очередь</span></button>
         </form>
     </section>
 {% endblock %}

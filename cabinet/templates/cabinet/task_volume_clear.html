@@ -6,14 +6,14 @@
         {% if busy %}
             <p>Том выбран в задаче, которая выполняется или стоит в очереди.</p>
             <div class="management-actions">
-                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">К томам</a>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К томам</span></a>
             </div>
         {% else %}
             <p>Все файлы в томе будут удалены. Том останется в списке и его можно будет снова использовать.</p>
             <form class="management-actions" method="post">
                 {% csrf_token %}
-                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">Отмена</a>
-                <button class="hero-button hero-button-secondary machine-delete-button" name="confirm" value="yes" type="submit">Удалить все файлы</button>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">{% include 'cabinet/task_icon.html' with icon='cancel' only %}<span>Отмена</span></a>
+                <button class="hero-button hero-button-secondary machine-delete-button" name="confirm" value="yes" type="submit">{% include 'cabinet/task_icon.html' with icon='clear' only %}<span>Удалить все файлы</span></button>
             </form>
         {% endif %}
     </section>

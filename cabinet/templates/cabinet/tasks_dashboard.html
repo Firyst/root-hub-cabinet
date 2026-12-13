@@ -77,10 +77,7 @@
     </div>
 </section>
 <section class="task-stack" aria-labelledby="task-mine">
-    <div class="management-heading">
-        <h2 id="task-mine">Мои задачи</h2>
-        <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">Volumes</a>
-    </div>
+    <h2 id="task-mine">Мои задачи</h2>
     <div class="cabinet-section">
         <h3>Квота GPU-часов</h3>
         <dl class="node-summary">
@@ -92,7 +89,7 @@
         </dl>
     </div>
     <div class="task-columns">
-        <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-create' %}">Создать задачу</a>
+        <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Создать задачу</span></a>
         {% for job in my_tasks %}
             <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-detail' job.pk %}">
                 <strong>{{ job.name }}</strong><small>{{ job.get_state_display }} · {{ job.gpu_count }} GPU</small>
