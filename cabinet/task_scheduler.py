@@ -197,6 +197,7 @@ def preempt_for(job, attempts, metrics, devices, now):
 def schedule(worker_id, now, metrics, devices, cpu_threshold, ports):
     attempts = list(TaskAttempt.objects.filter(finished_at__isnull=True).select_related("job").order_by("started_at", "pk"))
     reserved_devices = set()
+    admission_metrics = metrics.copy()
     queued = list(TaskJob.objects.filter(state=State.QUEUED).order_by("priority", "created_at", "pk"))
     for job in queued:
         deadline = now + timedelta(minutes=job.max_minutes)
@@ -218,10 +219,11 @@ def schedule(worker_id, now, metrics, devices, cpu_threshold, ports):
                 continue
         free = available_devices(attempts, devices)
         available = [device for device in free if device not in reserved_devices]
-        if len(available) < job.gpu_count or not resources_fit(job, attempts, metrics):
-            wait_for(job, "Освобождаем ресурсы." if preempt_for(job, attempts, metrics, devices, now) else
+        if len(available) < job.gpu_count or not resources_fit(job, attempts, admission_metrics):
+            wait_for(job, "Освобождаем ресурсы." if preempt_for(job, attempts, admission_metrics, devices, now) else
                      "Ожидает свободные GPU, CPU или RAM.")
             if len(available) < job.gpu_count:
                 reserved_devices.update(available)
             continue
         attempts.append(start_attempt(job, worker_id, now, deadline, available[:job.gpu_count], port))
+        admission_metrics["ram_free_mib"] -= job.ram_mib

@@ -154,5 +154,5 @@ def tick(worker_id: UUID, config: MockConfig, *, now=None):
 def release(worker_id: UUID):
     node = lock_node()
     if node.worker_id == worker_id:
-        node.lease_until = timezone.now()
+        node.lease_until = None
         node.save(update_fields=("lease_until",))

@@ -93,6 +93,12 @@ class TaskSchedulerTests(TestCase):
         self.step(config=MockConfig(ram_free_mib=128))
         self.assertEqual(self.state(job), State.QUEUED)
 
+    def test_concurrent_admission_does_not_spend_free_memory_twice(self):
+        first, second = (self.job(0, ram_mib=1024) for _ in range(2))
+        self.step(config=MockConfig(ram_free_mib=1024))
+        self.assertEqual(self.state(first), State.RUNNING)
+        self.assertEqual(self.state(second), State.QUEUED)
+
     def test_preempt_checkpoint_and_resume_creates_a_second_attempt(self):
         config = MockConfig(gpu_count=1)
         background = self.job(priority=Priority.BACKGROUND, resumable=True)
