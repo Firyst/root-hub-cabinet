@@ -264,3 +264,7 @@ class InferenceRow(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("job", "number"), name="cabinet_inference_unique_row"),
         ]
+
+
+# Django discovers the task models through this module.
+from .task_models import TaskAsset, TaskAttempt, TaskCharge, TaskEnvironment, TaskJob, TaskNode, TaskQuota

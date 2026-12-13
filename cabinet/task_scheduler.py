@@ -1,0 +1,227 @@
+"""Admission, reservations and completion for the task queue."""
+
+import json
+from datetime import datetime, timedelta
+
+from django.db import transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from .task_models import TaskAttempt, TaskCharge, TaskJob, TaskNode, TaskQuota
+
+State = TaskJob.State
+Priority = TaskJob.Priority
+Stop = TaskAttempt.Stop
+LOG_LIMIT = 16_384
+PROGRESS_PREFIX = "PROGRESS "
+
+
+def lock_node():
+    node, _ = TaskNode.objects.select_for_update().get_or_create(pk=1)
+    return node
+
+
+def month_start(moment):
+    return timezone.localtime(moment, timezone.get_default_timezone()).date().replace(day=1)
+
+
+def next_month(period):
+    return (period.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+
+def monthly_seconds(start, end, cards):
+    while cards and start < end:
+        period = month_start(start)
+        boundary = datetime.combine(next_month(period), datetime.min.time(), tzinfo=timezone.get_default_timezone())
+        # Keep arithmetic on the original timeline, including in time zones with DST.
+        boundary = boundary.astimezone(start.tzinfo)
+        until = min(end, boundary)
+        yield period, int((until - start).total_seconds()) * cards
+        start = until
+
+
+def monthly_limit(owner_id):
+    hours = TaskQuota.objects.filter(owner_id=owner_id).values_list("monthly_gpu_hours", flat=True).first()
+    return (hours or 0) * 3600
+
+
+def quota_totals(owner_id, period):
+    return TaskCharge.objects.filter(attempt__job__owner_id=owner_id, period=period).aggregate(
+        used=Sum("used_seconds", default=0), reserved=Sum("reserved_seconds", default=0),
+    )
+
+
+def quota_status(owner_id, now):
+    period = month_start(now)
+    limit = monthly_limit(owner_id)
+    totals = quota_totals(owner_id, period)
+    return {
+        "limit": limit, **totals, "available": max(0, limit - totals["used"] - totals["reserved"]),
+        "renews": next_month(period),
+    }
+
+
+def can_reserve(job, start, deadline):
+    if not job.gpu_count:
+        return True
+    limit = monthly_limit(job.owner_id)
+    for period, seconds in monthly_seconds(start, deadline, job.gpu_count):
+        totals = quota_totals(job.owner_id, period)
+        if totals["used"] + totals["reserved"] + seconds > limit:
+            return False
+    return True
+
+
+def record_log(attempt, line):
+    if len(line) <= 1024 and line.startswith(PROGRESS_PREFIX):
+        try:
+            event = json.loads(line[len(PROGRESS_PREFIX):])
+        except (ValueError, RecursionError):
+            event = None
+        if isinstance(event, dict):
+            done, total = event.get("done"), event.get("total")
+            if type(done) is int and type(total) is int and 0 <= done <= total <= 2_147_483_647 and total:
+                attempt.progress_done = done
+                attempt.progress_total = total
+                return
+    attempt.log = (attempt.log + line[-LOG_LIMIT:].rstrip("\r\n") + "\n")[-LOG_LIMIT:]
+
+
+def start_attempt(job, worker_id, now, deadline, devices, port):
+    attempt = TaskAttempt(
+        job=job, worker_id=worker_id, gpu_ids=devices, host_port=port, started_at=now, deadline=deadline,
+        mock_step=job.checkpoint,
+    )
+    attempt.container_id = f"mock-{attempt.pk}"
+    record_log(attempt, "Тестовый контейнер запущен.")
+    if port is not None:
+        record_log(attempt, f"Тестовый проброс {port}/{job.protocol} → {job.container_port}.")
+    attempt.save(force_insert=True)
+    TaskCharge.objects.bulk_create([
+        TaskCharge(attempt=attempt, period=period, reserved_seconds=seconds)
+        for period, seconds in monthly_seconds(now, deadline, len(devices))
+    ])
+    job.state = State.RUNNING
+    job.wait_reason = ""
+    job.outcome = ""
+    job.save(update_fields=("state", "wait_reason", "outcome"))
+    return attempt
+
+
+def finish_attempt(attempt, now, state, reason, exit_code):
+    job = attempt.job
+    attempt.finished_at = now
+    attempt.exit_code = exit_code
+    attempt.outcome = reason
+    record_log(attempt, reason)
+    attempt.save(update_fields=("finished_at", "exit_code", "outcome", "log", "mock_step"))
+    attempt.charges.update(reserved_seconds=0)
+    for period, seconds in monthly_seconds(attempt.started_at, now, len(attempt.gpu_ids)):
+        TaskCharge.objects.update_or_create(attempt=attempt, period=period, defaults={"used_seconds": seconds})
+    job.state = state
+    job.outcome = reason
+    job.finished_at = None if state == State.QUEUED else now
+    job.save(update_fields=("state", "outcome", "finished_at", "result", "checkpoint"))
+
+
+def request_stop(attempt, reason, now):
+    if attempt.stop_reason == reason:
+        return
+    attempt.stop_reason = reason
+    attempt.stop_requested_at = now
+    attempt.save(update_fields=("stop_reason", "stop_requested_at"))
+    attempt.job.state = State.STOPPING
+    attempt.job.save(update_fields=("state",))
+
+
+@transaction.atomic
+def cancel_job(job_id, *, now=None):
+    lock_node()
+    now = now or timezone.now()
+    job = TaskJob.objects.get(pk=job_id)
+    if job.state == State.QUEUED:
+        job.state = State.CANCELLED
+        job.finished_at = now
+        job.wait_reason = ""
+        job.outcome = "Отменена пользователем."
+        job.save(update_fields=("state", "finished_at", "wait_reason", "outcome"))
+        return True
+    if job.state in (State.RUNNING, State.STOPPING):
+        attempt = job.attempts.get(finished_at__isnull=True)
+        request_stop(attempt, Stop.CANCEL, now)
+        return True
+    return False
+
+
+def wait_for(job, reason):
+    if job.wait_reason != reason:
+        job.wait_reason = reason
+        job.save(update_fields=("wait_reason",))
+
+
+def available_devices(attempts, devices):
+    occupied = {device for attempt in attempts for device in attempt.gpu_ids}
+    return [device for device in devices if device not in occupied]
+
+
+def resources_fit(job, attempts, metrics):
+    return (
+        job.vcpus + sum(attempt.job.vcpus for attempt in attempts) <= metrics["cpus"]
+        and job.ram_mib + sum(attempt.job.ram_mib for attempt in attempts) <= metrics["ram_total_mib"]
+        and job.ram_mib <= metrics["ram_free_mib"]
+    )
+
+
+def preempt_for(job, attempts, metrics, devices, now):
+    if job.priority != Priority.URGENT or not job.gpu_count:
+        return False
+    still_running = [attempt for attempt in attempts if not attempt.stop_reason]
+
+    def fits(remaining):
+        return resources_fit(job, remaining, metrics) and len(available_devices(remaining, devices)) >= job.gpu_count
+
+    if len(still_running) != len(attempts) and fits(still_running):
+        return True
+    victims = []
+    for attempt in reversed(still_running):
+        if attempt.job.priority == Priority.BACKGROUND and attempt.job.resumable and attempt.gpu_ids:
+            victims.append(attempt)
+            remaining = [item for item in still_running if item not in victims]
+            if fits(remaining):
+                for victim in victims:
+                    request_stop(victim, Stop.PREEMPT, now)
+                return True
+    return False
+
+
+def schedule(worker_id, now, metrics, devices, cpu_threshold, ports):
+    attempts = list(TaskAttempt.objects.filter(finished_at__isnull=True).select_related("job").order_by("started_at", "pk"))
+    reserved_devices = set()
+    queued = TaskJob.objects.filter(state=State.QUEUED).order_by("priority", "created_at", "pk")
+    for job in queued.iterator():
+        deadline = now + timedelta(minutes=job.max_minutes)
+        if not can_reserve(job, now, deadline):
+            wait_for(job, "Недостаточно GPU-часов для указанного времени работы.")
+            continue
+        if len(devices) < job.gpu_count:
+            wait_for(job, "Недостаточно доступных карт на воркере.")
+            continue
+        if not job.gpu_count and metrics["load"][0] / metrics["cpus"] >= cpu_threshold:
+            wait_for(job, "Высокая нагрузка CPU.")
+            continue
+        free = available_devices(attempts, devices)
+        available = [device for device in free if device not in reserved_devices]
+        if len(available) < job.gpu_count or not resources_fit(job, attempts, metrics):
+            wait_for(job, "Освобождаем ресурсы." if preempt_for(job, attempts, metrics, devices, now) else
+                     "Ожидает свободные GPU, CPU или RAM.")
+            if len(available) < job.gpu_count:
+                reserved_devices.update(available)
+            continue
+        port = None
+        if job.container_port is not None:
+            occupied = {attempt.host_port for attempt in attempts}
+            port = next((candidate for candidate in ports if candidate not in occupied), None)
+            if port is None:
+                wait_for(job, "Ожидает свободный внешний порт.")
+                continue
+        attempts.append(start_attempt(job, worker_id, now, deadline, available[:job.gpu_count], port))
