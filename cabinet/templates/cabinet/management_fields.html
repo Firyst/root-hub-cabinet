@@ -1,11 +1,20 @@
 {{ form.non_field_errors }}
 <div class="management-fields">
     {% for field in form.visible_fields %}
-        <div class="form-field">
-            {{ field.label_tag }}
-            {{ field }}
-            {% if field.help_text %}<small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
-            {{ field.errors }}
-        </div>
+        {% if field.use_fieldset %}
+            <fieldset class="form-field management-choice-field"{% if field.aria_describedby %} aria-describedby="{{ field.aria_describedby }}"{% endif %}>
+                {{ field.legend_tag }}
+                {{ field }}
+                {% if field.help_text %}<small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
+                {{ field.errors }}
+            </fieldset>
+        {% else %}
+            <div class="form-field">
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.help_text %}<small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
+                {{ field.errors }}
+            </div>
+        {% endif %}
     {% endfor %}
 </div>

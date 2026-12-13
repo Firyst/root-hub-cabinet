@@ -4,11 +4,13 @@
     <section class="cabinet-section management-panel">
         <div class="management-heading">
             <h1>Создать задачу</h1>
-            <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">К задачам</a>
-        </div>
-        <div class="management-actions">
-            <a href="{% url 'cabinet:task-environments' %}">Управление окружениями</a>
-            <a href="{% url 'cabinet:task-volumes' %}">Volumes</a>
+            <div class="task-create-nav">
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">К задачам</a>
+                <div class="management-actions">
+                    <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-environments' %}">Управление окружениями</a>
+                    <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">Управление хранилищем</a>
+                </div>
+            </div>
         </div>
         <form class="management-form management-form--stacked" method="post">
             {% csrf_token %}

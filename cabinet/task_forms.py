@@ -71,7 +71,7 @@ class TaskJobForm(forms.ModelForm):
         help_text="Пустое поле использует команду из образа.",
     )
     volumes = forms.ModelMultipleChoiceField(
-        label="Volumes", queryset=TaskVolume.objects.none(), required=False,
+        label="Тома", queryset=TaskVolume.objects.none(), required=False, widget=forms.CheckboxSelectMultiple,
         help_text="Можно выбрать несколько. Общие тома других пользователей доступны для чтения.",
     )
 

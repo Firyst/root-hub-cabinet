@@ -1236,14 +1236,13 @@
     min-width: 0;
 }
 
-.management-form--stacked .form-field:has(input[type="checkbox"]) {
+.management-form--stacked .form-field:has(> input[type="checkbox"]) {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     column-gap: 0.6rem;
 }
 
 .management-form--stacked .form-field input[type="checkbox"] {
-    grid-area: 1 / 1;
     width: 1.125rem;
     min-height: 1.125rem;
     margin: 0;
@@ -1251,11 +1250,15 @@
     accent-color: var(--aqua);
 }
 
-.management-form--stacked .form-field:has(input[type="checkbox"]) label {
+.management-form--stacked .form-field > input[type="checkbox"] {
+    grid-area: 1 / 1;
+}
+
+.management-form--stacked .form-field:has(> input[type="checkbox"]) > label {
     grid-area: 1 / 2;
 }
 
-.management-form--stacked .form-field:has(input[type="checkbox"]) :is(small, .errorlist) {
+.management-form--stacked .form-field:has(> input[type="checkbox"]) :is(small, .errorlist) {
     grid-column: 2;
 }
 
@@ -1445,4 +1448,41 @@
 .task-volume-access label {
     color: var(--muted);
     font-size: 0.875rem;
+}
+
+
+.task-create-nav {
+    display: grid;
+    justify-items: end;
+    gap: 0.75rem;
+}
+
+.task-create-nav .management-actions {
+    justify-content: end;
+}
+
+.management-choice-field {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.management-choice-field legend {
+    padding: 0;
+    margin-bottom: 0.45rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.management-choice-field label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding-block: 0.35rem;
+    cursor: pointer;
+}
+
+.management-choice-field input[type="checkbox"] {
+    flex-shrink: 0;
 }
