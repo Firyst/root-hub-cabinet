@@ -70,6 +70,33 @@ class TaskAsset(models.Model):
         return f"{self.get_kind_display()} · {self.name}"
 
 
+class TaskVolume(models.Model):
+    class Storage(models.TextChoices):
+        RELIABLE = "reliable", "Надёжное"
+        BULK = "bulk", "Обычное для весов и датасетов"
+
+    class Access(models.TextChoices):
+        PRIVATE = "private", "Только мне"
+        SHARED = "shared", "Всем"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="task_volumes")
+    name = models.CharField("Название", max_length=100)
+    storage = models.CharField("Хранилище", max_length=8, choices=Storage.choices)
+    access = models.CharField("Доступ", max_length=8, choices=Access.choices, default=Access.PRIVATE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "pk")
+
+    @property
+    def mount_path(self):
+        return f"/volumes/{self.pk}"
+
+    def __str__(self):
+        return f"{self.name} · {self.owner.get_username()}"
+
+
 class TaskJob(models.Model):
     class Priority(models.IntegerChoices):
         URGENT = 0, "Срочные"
@@ -127,6 +154,15 @@ class TaskJob(models.Model):
                 name="cabinet_task_port",
             ),
         ]
+
+
+class TaskJobVolume(models.Model):
+    job = models.ForeignKey(TaskJob, on_delete=models.CASCADE, related_name="volume_links")
+    volume = models.ForeignKey(TaskVolume, on_delete=models.PROTECT, related_name="job_links")
+    read_only = models.BooleanField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("job", "volume"), name="cabinet_task_job_volume")]
 
 
 class TaskAttempt(models.Model):

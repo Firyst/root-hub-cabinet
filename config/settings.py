@@ -2,6 +2,12 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+TASK_VOLUME_RELIABLE_ROOT = Path(os.environ.get(
+    "TASK_VOLUME_RELIABLE_ROOT", BASE_DIR / "task-volumes" / "reliable",
+))
+TASK_VOLUME_BULK_ROOT = Path(os.environ.get(
+    "TASK_VOLUME_BULK_ROOT", BASE_DIR / "task-volumes" / "bulk",
+))
 TASKS_WORKER_TOKEN = os.environ.get("TASKS_WORKER_TOKEN", "")
 PROXMOX_STATUS_NODE = os.environ.get("PROXMOX_STATUS_NODE", "server01")
 PROXMOX_STATUS_STORAGE = os.environ.get("PROXMOX_STATUS_STORAGE", "local-zfs")

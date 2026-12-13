@@ -4,7 +4,8 @@ import shlex
 from django import forms
 from django.db.models import Q
 
-from .task_models import BASE_IMAGE, TaskAsset, TaskEnvironment, TaskJob, TaskQuota
+from .task_models import BASE_IMAGE, TaskEnvironment, TaskJob, TaskQuota, TaskVolume
+from .task_volumes import save_job_with_volumes, visible_volumes
 
 
 def validate_dockerfile(source):
@@ -69,14 +70,15 @@ class TaskJobForm(forms.ModelForm):
         label="Команда и аргументы", required=False, max_length=4096,
         help_text="Пустое поле использует команду из образа.",
     )
-    inputs = forms.ModelMultipleChoiceField(
-        label="Модели, датасеты и входные файлы", queryset=TaskAsset.objects.none(), required=False,
+    volumes = forms.ModelMultipleChoiceField(
+        label="Volumes", queryset=TaskVolume.objects.none(), required=False,
+        help_text="Можно выбрать несколько. Общие тома других пользователей доступны для чтения.",
     )
 
     class Meta:
         model = TaskJob
         fields = ("name", "environment", "gpu_count", "vcpus", "ram_mib", "max_minutes", "priority", "resumable",
-                  "command", "inputs", "container_port", "protocol")
+                  "command", "volumes", "container_port", "protocol")
         labels = {
             "name": "Название", "environment": "Окружение", "vcpus": "Лимит vCPU", "ram_mib": "Лимит RAM, МиБ",
             "max_minutes": "Максимальное время попытки, мин", "priority": "Приоритет",
@@ -90,7 +92,7 @@ class TaskJobForm(forms.ModelForm):
         self.owner = owner
         access = Q(owner=owner) | Q(owner__isnull=True)
         self.fields["environment"].queryset = TaskEnvironment.objects.filter(access, state=TaskEnvironment.State.READY)
-        self.fields["inputs"].queryset = TaskAsset.objects.filter(access, enabled=True).order_by("kind", "name")
+        self.fields["volumes"].queryset = visible_volumes(owner).select_related("owner")
         if not owner.is_superuser:
             self.fields["priority"].choices = [
                 choice for choice in TaskJob.Priority.choices if choice[0] != TaskJob.Priority.URGENT
@@ -107,11 +109,8 @@ class TaskJobForm(forms.ModelForm):
         job.owner = self.owner
         job.image_id = job.environment.image_id
         job.argv = self.cleaned_data["command"]
-        job.assets = [
-            {"id": asset.pk, "name": asset.name, "kind": asset.kind, "path": asset.relative_path}
-            for asset in self.cleaned_data["inputs"]
-        ]
-        job.save()
+        volume_ids = {volume.pk for volume in self.cleaned_data["volumes"]}
+        save_job_with_volumes(job, volume_ids)
         return job
 
 
@@ -119,3 +118,13 @@ class TaskQuotaForm(forms.ModelForm):
     class Meta:
         model = TaskQuota
         fields = ("monthly_gpu_hours",)
+
+
+class TaskVolumeForm(forms.ModelForm):
+    class Meta:
+        model = TaskVolume
+        fields = ("name", "storage", "access")
+
+
+class TaskVolumeAccessForm(forms.Form):
+    access = forms.ChoiceField(label="Доступ", choices=TaskVolume.Access.choices)

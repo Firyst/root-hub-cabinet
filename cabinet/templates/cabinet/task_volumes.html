@@ -1,0 +1,67 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Volumes{% endblock %}
+{% block content %}
+    <div class="node-dashboard">
+        <section class="cabinet-welcome">
+            <div class="management-heading">
+                <h1>Volumes</h1>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">К задачам</a>
+            </div>
+            <dl class="node-summary">
+                <div>
+                    <dt>Занято в моих томах</dt>
+                    <dd>{% if total.unavailable %}Не менее {% endif %}{{ total.size|filesizeformat }}</dd>
+                </div>
+            </dl>
+        </section>
+        {% for message in messages %}<p class="machine-action-message" role="status">{{ message }}</p>{% endfor %}
+
+        <section class="cabinet-section">
+            <h2>Создать том</h2>
+            <form class="management-form management-form--stacked" method="post">
+                {% csrf_token %}
+                {% include "cabinet/management_fields.html" with form=form only %}
+                <button class="hero-button hero-button-primary" type="submit">Создать том</button>
+            </form>
+        </section>
+
+        <section class="cabinet-section task-stack">
+            <h2>Мои тома</h2>
+            {% for volume, size in volume_rows %}
+                <article class="task-queue-item">
+                    <h3>{{ volume.name }}</h3>
+                    <small>{{ volume.get_storage_display }} · {% if size != None %}{{ size|filesizeformat }}{% else %}Размер недоступен{% endif %}</small>
+                    <small>Путь в контейнере <code>{{ volume.mount_path }}</code></small>
+                    <div class="management-actions">
+                        <form method="post" class="management-form task-volume-access" action="{% url 'cabinet:task-volume-access' volume.pk %}">
+                            {% csrf_token %}
+                            <label for="access-{{ volume.pk }}">Доступ</label>
+                            <div class="form-field">
+                                <select id="access-{{ volume.pk }}" name="access">
+                                    {% for value, label in access_choices %}
+                                        <option value="{{ value }}"{% if value == volume.access %} selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <button class="hero-button hero-button-secondary" type="submit">Сохранить</button>
+                        </form>
+                        <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volume-clear' volume.pk %}">Очистить том</a>
+                    </div>
+                </article>
+            {% empty %}<p>У вас пока нет томов.</p>{% endfor %}
+        </section>
+
+        {% if shared_volumes %}
+            <section class="cabinet-section task-stack">
+                <h2>Общие тома</h2>
+                {% for volume in shared_volumes %}
+                    <article class="task-queue-item">
+                        <h3>{{ volume.name }}</h3>
+                        <small>{{ volume.owner.username }} · {{ volume.get_storage_display }} · Только чтение</small>
+                        <small>Путь в контейнере <code>{{ volume.mount_path }}</code></small>
+                    </article>
+                {% endfor %}
+            </section>
+        {% endif %}
+    </div>
+{% endblock %}

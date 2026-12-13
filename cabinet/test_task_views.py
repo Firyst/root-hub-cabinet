@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from .task_mock import MockConfig, tick
-from .task_models import BASE_IMAGE, TaskAsset, TaskAttempt, TaskEnvironment, TaskJob, TaskQuota
+from .task_models import BASE_IMAGE, TaskAttempt, TaskEnvironment, TaskJob, TaskQuota, TaskVolume
 
 
 class TaskViewsTests(TestCase):
@@ -49,27 +49,28 @@ class TaskViewsTests(TestCase):
         self.assertNotContains(response, reverse("cabinet:task-detail", args=[task.pk]))
         self.assertEqual(response.headers["Cache-Control"], "max-age=0, no-cache, no-store, must-revalidate, private")
 
-    def test_submission_saves_arguments_image_and_asset_snapshot(self):
-        asset = TaskAsset.objects.create(name="Test", kind=TaskAsset.Kind.DATASET, relative_path="test/v1")
-        response = self.submit(command='python "run script.py"', container_port=65535, inputs=[asset.pk])
+    def test_submission_saves_arguments_image_and_volume(self):
+        volume = TaskVolume.objects.create(owner=self.owner, name="Test", storage=TaskVolume.Storage.BULK)
+        response = self.submit(command='python "run script.py"', container_port=65535, volumes=[volume.pk])
         job = TaskJob.objects.get()
         self.assertRedirects(response, reverse("cabinet:task-detail", args=[job.pk]))
         self.assertEqual(job.argv, ["python", "run script.py"])
         self.assertEqual(job.image_id, "mock-python")
-        self.assertEqual(job.assets[0]["path"], "test/v1")
+        self.assertEqual(job.volume_links.get().volume, volume)
+        self.assertFalse(job.volume_links.get().read_only)
         self.assertEqual(job.container_port, 65535)
         self.environment.image_id = "mock-new"
         self.environment.save()
         job.refresh_from_db()
         self.assertEqual(job.image_id, "mock-python")
 
-    def test_reject_other_users_environment_assets_and_urgent_priority(self):
-        asset = TaskAsset.objects.create(owner=self.other, name="Other", kind=TaskAsset.Kind.MODEL, relative_path="private")
+    def test_reject_other_users_environment_private_volumes_and_urgent_priority(self):
+        volume = TaskVolume.objects.create(owner=self.other, name="Private", storage=TaskVolume.Storage.BULK)
         private = TaskEnvironment.objects.create(
             owner=self.other, name="Other", image_id="mock-other", state=TaskEnvironment.State.READY,
         )
-        response = self.submit(environment=private.pk, inputs=[asset.pk], priority=TaskJob.Priority.URGENT)
-        self.assertEqual(set(response.context["form"].errors), {"environment", "inputs", "priority"})
+        response = self.submit(environment=private.pk, volumes=[volume.pk], priority=TaskJob.Priority.URGENT)
+        self.assertEqual(set(response.context["form"].errors), {"environment", "volumes", "priority"})
         self.assertFalse(TaskJob.objects.exists())
 
     def test_input_validation_for_gpu_cpu_ports_and_command(self):

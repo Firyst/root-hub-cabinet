@@ -16,6 +16,17 @@
         <div><dt>Окружение</dt><dd>{{ job.environment.name }}</dd></div>
         <div><dt>Ресурсы</dt><dd>{{ job.gpu_count }} GPU · {{ job.vcpus }} vCPU · {{ job.ram_mib }} МиБ</dd></div>
     </dl>
+    {% if volumes %}
+        <div class="task-stack">
+            <h3>Volumes</h3>
+            {% for link in volumes %}
+                <div class="task-queue-item">
+                    <strong>{{ link.volume.name }}</strong>
+                    <small><code>{{ link.volume.mount_path }}</code> · {% if link.read_only %}Только чтение{% else %}Чтение и запись{% endif %}</small>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
     <div class="management-actions">
         {% if can_cancel %}
             <form method="post" action="{% url 'cabinet:task-cancel' job.pk %}">

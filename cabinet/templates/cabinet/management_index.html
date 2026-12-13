@@ -4,7 +4,10 @@
     <section class="cabinet-welcome">
         <div class="management-heading">
             <h1>Управление</h1>
-            <a class="hero-button hero-button-primary" href="{% url 'cabinet:invite-create' %}">Создать инвайт</a>
+            <div class="management-actions">
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:volume-usage' %}">Использование Volumes</a>
+                <a class="hero-button hero-button-primary" href="{% url 'cabinet:invite-create' %}">Создать инвайт</a>
+            </div>
         </div>
     </section>
     <section class="cabinet-section management-panel" aria-labelledby="management-accounts">

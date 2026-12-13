@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -59,6 +60,7 @@ def task_detail(owner, pk):
     attempts = list(job.attempts.all())
     return {
         "job": job, "attempt": attempts[0] if attempts else None, "attempts": attempts,
+        "volumes": job.volume_links.select_related("volume").order_by("volume__name"),
         "can_cancel": job.state in (*ACTIVE_STATES, TaskJob.State.QUEUED),
     }
 
@@ -88,8 +90,12 @@ class TaskCreateView(CabinetView):
     def post(self, request):
         form = TaskJobForm(request.POST, owner=request.user)
         if form.is_valid():
-            job = form.save()
-            return redirect("cabinet:task-detail", pk=job.pk)
+            try:
+                job = form.save()
+            except ValidationError as error:
+                form.add_error("volumes", error)
+            else:
+                return redirect("cabinet:task-detail", pk=job.pk)
         return self.render_to_response(self.get_context_data(form=form))
 
 

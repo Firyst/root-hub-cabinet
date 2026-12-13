@@ -7,6 +7,7 @@ from .task_views import (
     TaskCancelView, TaskCreateView, TaskDetailLiveView, TaskDetailView, TaskEnvironmentsView, TaskResultView,
     TasksLiveView, TasksView,
 )
+from .task_volume_views import TaskVolumeAccessView, TaskVolumeClearView, TaskVolumesView, VolumeUsageView
 from .task_worker_api import mock_worker_poll
 from .views import (
     CabinetView, NodeHistoryView, NodeMetricsView, NodeStatusView, SectionView, VirtualMachineChangeView, VirtualMachineConsoleView, VirtualMachineCreateView,
@@ -22,12 +23,16 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("invite/", AcceptInvitationView.as_view(), name="invitation-accept"),
     path("management/", ManagementIndexView.as_view(), name="management"),
+    path("management/volumes/", VolumeUsageView.as_view(), name="volume-usage"),
     path("management/invite/", InviteCreateView.as_view(), name="invite-create"),
     path("management/accounts/<int:pk>/", ManageAccountView.as_view(), name="manage-account"),
     path("tasks/", TasksView.as_view(), name="tasks"),
     path("tasks/worker/poll/", mock_worker_poll, name="task-worker-poll"),
     path("tasks/live/", TasksLiveView.as_view(), name="tasks-live"),
     path("tasks/create/", TaskCreateView.as_view(), name="task-create"),
+    path("tasks/volumes/", TaskVolumesView.as_view(), name="task-volumes"),
+    path("tasks/volumes/<uuid:pk>/access/", TaskVolumeAccessView.as_view(), name="task-volume-access"),
+    path("tasks/volumes/<uuid:pk>/clear/", TaskVolumeClearView.as_view(), name="task-volume-clear"),
     path("tasks/environments/", TaskEnvironmentsView.as_view(), name="task-environments"),
     path("tasks/<uuid:pk>/", TaskDetailView.as_view(), name="task-detail"),
     path("tasks/<uuid:pk>/live/", TaskDetailLiveView.as_view(), name="task-detail-live"),

@@ -6,7 +6,10 @@
             <h1>Создать задачу</h1>
             <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">К задачам</a>
         </div>
-        <p><a href="{% url 'cabinet:task-environments' %}">Управление окружениями</a></p>
+        <div class="management-actions">
+            <a href="{% url 'cabinet:task-environments' %}">Управление окружениями</a>
+            <a href="{% url 'cabinet:task-volumes' %}">Volumes</a>
+        </div>
         <form class="management-form management-form--stacked" method="post">
             {% csrf_token %}
             {% include "cabinet/management_fields.html" with form=form only %}

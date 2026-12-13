@@ -1,0 +1,20 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Очистить том{% endblock %}
+{% block content %}
+    <section class="cabinet-section task-stack">
+        <h1>Очистить том «{{ volume.name }}»?</h1>
+        {% if busy %}
+            <p>Том выбран в задаче, которая выполняется или стоит в очереди.</p>
+            <div class="management-actions">
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">К томам</a>
+            </div>
+        {% else %}
+            <p>Все файлы в томе будут удалены. Том останется в списке и его можно будет снова использовать.</p>
+            <form class="management-actions" method="post">
+                {% csrf_token %}
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">Отмена</a>
+                <button class="hero-button hero-button-secondary machine-delete-button" name="confirm" value="yes" type="submit">Удалить все файлы</button>
+            </form>
+        {% endif %}
+    </section>
+{% endblock %}

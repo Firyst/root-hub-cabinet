@@ -1,0 +1,20 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Использование Volumes{% endblock %}
+{% block content %}
+    <section class="cabinet-section task-stack">
+        <div class="management-heading">
+            <h1>Использование Volumes</h1>
+            <a class="hero-button hero-button-secondary" href="{% url 'cabinet:management' %}">К аккаунтам</a>
+        </div>
+        <ul class="management-list">
+            {% for account, usage in usage_rows %}
+                <li>
+                    <a href="{% url 'cabinet:manage-account' account.pk %}">
+                        <strong>{{ account.username }}</strong>
+                        <span>{% if usage.unavailable %}Не менее {% endif %}{{ usage.size|filesizeformat }}</span>
+                    </a>
+                </li>
+            {% empty %}<li>Аккаунтов пока нет.</li>{% endfor %}
+        </ul>
+    </section>
+{% endblock %}

@@ -77,7 +77,10 @@
     </div>
 </section>
 <section class="task-stack" aria-labelledby="task-mine">
-    <h2 id="task-mine">Мои задачи</h2>
+    <div class="management-heading">
+        <h2 id="task-mine">Мои задачи</h2>
+        <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">Volumes</a>
+    </div>
     <div class="cabinet-section">
         <h3>Квота GPU-часов</h3>
         <dl class="node-summary">

@@ -1433,3 +1433,16 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+.management-form.task-volume-access {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+}
+
+.task-volume-access label {
+    color: var(--muted);
+    font-size: 0.875rem;
+}

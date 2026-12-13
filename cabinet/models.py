@@ -267,4 +267,6 @@ class InferenceRow(models.Model):
 
 
 # Django discovers the task models through this module.
-from .task_models import TaskAsset, TaskAttempt, TaskCharge, TaskEnvironment, TaskJob, TaskNode, TaskQuota
+from .task_models import (
+    TaskAsset, TaskAttempt, TaskCharge, TaskEnvironment, TaskJob, TaskJobVolume, TaskNode, TaskQuota, TaskVolume,
+)
