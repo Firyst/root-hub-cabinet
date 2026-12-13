@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import VirtualMachine, VirtualMachineRequest
+from .models import TaskAsset, VirtualMachine, VirtualMachineRequest
 
 
 @admin.register(VirtualMachine)
@@ -24,3 +24,10 @@ class VirtualMachineRequestAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(TaskAsset)
+class TaskAssetAdmin(admin.ModelAdmin):
+    list_display = ("name", "kind", "owner", "enabled")
+    list_filter = ("kind", "enabled")
+    list_select_related = ("owner",)

@@ -3,6 +3,10 @@ from django.urls import path
 
 from .inference_views import InferenceCancelView, InferenceLiveView, InferenceQueueView, InferenceResultView
 from .management_views import AcceptInvitationView, InviteCreateView, ManageAccountView, ManagementIndexView
+from .task_views import (
+    TaskCancelView, TaskCreateView, TaskDetailLiveView, TaskDetailView, TaskEnvironmentsView, TaskResultView,
+    TasksLiveView, TasksView,
+)
 from .views import (
     CabinetView, NodeHistoryView, NodeMetricsView, NodeStatusView, SectionView, VirtualMachineChangeView, VirtualMachineConsoleView, VirtualMachineCreateView,
     VirtualMachineDeleteView, VirtualMachineLiveView, VirtualMachinePowerStatusView, VirtualMachinePowerView,
@@ -19,6 +23,14 @@ urlpatterns = [
     path("management/", ManagementIndexView.as_view(), name="management"),
     path("management/invite/", InviteCreateView.as_view(), name="invite-create"),
     path("management/accounts/<int:pk>/", ManageAccountView.as_view(), name="manage-account"),
+    path("tasks/", TasksView.as_view(), name="tasks"),
+    path("tasks/live/", TasksLiveView.as_view(), name="tasks-live"),
+    path("tasks/create/", TaskCreateView.as_view(), name="task-create"),
+    path("tasks/environments/", TaskEnvironmentsView.as_view(), name="task-environments"),
+    path("tasks/<uuid:pk>/", TaskDetailView.as_view(), name="task-detail"),
+    path("tasks/<uuid:pk>/live/", TaskDetailLiveView.as_view(), name="task-detail-live"),
+    path("tasks/<uuid:pk>/cancel/", TaskCancelView.as_view(), name="task-cancel"),
+    path("tasks/<uuid:pk>/result/", TaskResultView.as_view(), name="task-result"),
     path("inference/", InferenceQueueView.as_view(), name="inference-queue"),
     path("inference/live/", InferenceLiveView.as_view(), name="inference-live"),
     path("inference/<uuid:pk>/cancel/", InferenceCancelView.as_view(), name="inference-cancel"),

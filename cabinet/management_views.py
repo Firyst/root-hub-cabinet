@@ -20,6 +20,9 @@ from .invitations import accept_invite, find_invite, issue_token
 from .management_forms import AccountQuotaForm, InvitationForm, MachineTransferForm
 from .models import VirtualMachine, VirtualMachineQuota
 from .quotas import quota_is_expired, vm_quota_state
+from .task_forms import TaskQuotaForm
+from .task_models import TaskQuota
+from .task_scheduler import lock_node
 from .views import CabinetView
 
 
@@ -95,6 +98,16 @@ class ManageAccountView(ManagementView):
             return self.render_account(account, transfer_form=form)
         if action in {"revoke", "reissue"}:
             return self.change_invitation(account.pk, action)
+        if action == "task-quota":
+            with transaction.atomic():
+                lock_node()
+                quota = TaskQuota.objects.filter(owner=account).first() or TaskQuota(owner=account)
+                form = TaskQuotaForm(request.POST, instance=quota)
+                if form.is_valid():
+                    form.save()
+                    messages.success(request, "Квота GPU-часов сохранена.")
+                    return redirect("cabinet:manage-account", pk=account.pk)
+            return self.render_account(account, task_quota_form=form)
         if action != "quota":
             return HttpResponseBadRequest("Неизвестное действие.")
         with transaction.atomic():
@@ -115,6 +128,7 @@ class ManageAccountView(ManagementView):
             account=account, invite=getattr(account, "invitation", None), machines=machines,
             quota=quota, quota_summary=summary, pending_requests=pending, quota_expired=quota_is_expired(quota),
             quota_form=forms.get("quota_form", AccountQuotaForm(instance=quota)),
+            task_quota_form=forms.get("task_quota_form") or TaskQuotaForm(instance=getattr(account, "taskquota", None)),
             transfer_form=forms.get("transfer_form", MachineTransferForm(account=account)),
         ))
 

@@ -1,12 +1,12 @@
 {% extends "cabinet/layout.html" %}
 {% load static %}
-{% block title %}Инференс{% endblock %}
+{% block title %}Инференс (legacy){% endblock %}
 {% block scripts %}
     <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=5" defer></script>
 {% endblock %}
 {% block content %}
     <section class="cabinet-section">
-        <h1>Инференс</h1>
+        <h1>Инференс (legacy)</h1>
         <h2>Загрузить задание</h2>
         <p>Тестовый исполнитель возвращает ответы без модели и GPU.</p>
         <p>Один запрос на строку в UTF-8. Пример <code>{"id":"1","prompt":"Напиши короткое приветствие"}</code></p>

@@ -1,0 +1,99 @@
+{% load resource_amounts %}
+<section aria-labelledby="tasks-title">
+    <div class="cabinet-welcome node-overview">
+        <div class="node-overview-heading">
+            <h1 id="tasks-title">Задачи</h1>
+            <span class="machine-status{% if fresh %} machine-status-running{% endif %}">
+                {% if fresh %}Тестовый воркер на связи{% else %}Нет связи с воркером{% endif %}
+            </span>
+        </div>
+        {% if node.updated_at %}
+            <dl class="node-summary">
+                <div><dt>{% if fresh %}Обновлено{% else %}Последние данные{% endif %}</dt>
+                    <dd><time datetime="{{ node.updated_at|date:'c' }}">{{ node.updated_at|date:"H:i:s" }}</time></dd></div>
+            </dl>
+        {% endif %}
+    </div>
+    <dl class="node-metrics" aria-label="Состояние GPU-ВМ">
+        <div class="node-metric">
+            <dt>CPU</dt>
+            <dd>{% if metrics %}{{ metrics.cpu_percent|floatformat:1 }}%{% else %}—{% endif %}</dd>
+            {% if metrics %}<dd class="node-metric-detail">Логических ядер {{ metrics.cpus }}</dd>{% endif %}
+        </div>
+        {% include "cabinet/node_capacity.html" with label="ОЗУ" capacity=ram only %}
+        {% for name, disk in disks %}
+            {% include "cabinet/node_capacity.html" with label=name capacity=disk only %}
+        {% empty %}
+            {% include "cabinet/node_capacity.html" with label="Работа и чекпоинты" only %}
+            {% include "cabinet/node_capacity.html" with label="Веса и датасеты" only %}
+        {% endfor %}
+        <div class="node-metric">
+            <dt>Load average</dt>
+            <dd>{% if metrics %}{{ metrics.load.0|floatformat:2 }} / {{ metrics.load.1|floatformat:2 }} / {{ metrics.load.2|floatformat:2 }}{% else %}—{% endif %}</dd>
+            <dd class="node-metric-detail">1, 5 и 15 минут</dd>
+        </div>
+    </dl>
+</section>
+<section class="task-stack" aria-labelledby="task-gpus">
+    <h2 id="task-gpus">Видеокарты</h2>
+    {% for gpu in gpus %}
+        <article class="cabinet-section task-gpu">
+            <div>
+                <h3>{{ gpu.name }}</h3>
+                {% if not fresh or not gpu.healthy %}<small>Недоступна</small>{% elif gpu.attempt %}<small>Занята</small>{% else %}<small>Свободна</small>{% endif %}
+            </div>
+            <div><small>Утилизация</small><strong>{{ gpu.usage }}%</strong></div>
+            <div><small>VRAM</small><strong>{{ gpu.used_mib|storage_amount }} / {{ gpu.total_mib|storage_amount }}</strong></div>
+            <div>
+                {% if gpu.attempt %}
+                    <small>{{ gpu.attempt.job.owner.username }} · {{ gpu.attempt.started_at|timesince }}</small>
+                    {% if user.pk == gpu.attempt.job.owner_id or user.is_superuser %}
+                        <a href="{% url 'cabinet:task-detail' gpu.attempt.job_id %}">{{ gpu.attempt.job.name }}</a>
+                    {% else %}<strong>{{ gpu.attempt.job.name }}</strong>{% endif %}
+                {% else %}<small>Задача</small>—{% endif %}
+            </div>
+        </article>
+    {% empty %}
+        <div class="cabinet-section"><p>{% if fresh %}Воркер не сообщил о GPU.{% else %}Данные о GPU пока недоступны.{% endif %}</p></div>
+    {% endfor %}
+</section>
+<section class="task-stack" aria-labelledby="task-queue">
+    <h2 id="task-queue">Общая очередь</h2>
+    <div class="task-columns">
+        {% for label, jobs in queues %}
+            <article class="cabinet-section task-stack">
+                <h3>{{ label }}</h3>
+                {% for job in jobs %}
+                    <div class="task-queue-item">
+                        {% if user.pk == job.owner_id or user.is_superuser %}
+                            <a href="{% url 'cabinet:task-detail' job.pk %}">{{ job.name }}</a>
+                        {% else %}<strong>{{ job.name }}</strong>{% endif %}
+                        <small>{{ job.owner.username }} · {{ job.gpu_count }} GPU</small>
+                        {% if job.wait_reason %}<small>{{ job.wait_reason }}</small>{% endif %}
+                    </div>
+                {% empty %}<p>Очередь пуста.</p>{% endfor %}
+            </article>
+        {% endfor %}
+    </div>
+</section>
+<section class="task-stack" aria-labelledby="task-mine">
+    <h2 id="task-mine">Мои задачи</h2>
+    <div class="cabinet-section">
+        <h3>Квота GPU-часов</h3>
+        <dl class="node-summary">
+            <div><dt>Лимит</dt><dd>{{ quota.limit_hours|floatformat:2 }}</dd></div>
+            <div><dt>Потрачено</dt><dd>{{ quota.used_hours|floatformat:2 }}</dd></div>
+            <div><dt>Зарезервировано</dt><dd>{{ quota.reserved_hours|floatformat:2 }}</dd></div>
+            <div><dt>Доступно</dt><dd>{{ quota.available_hours|floatformat:2 }}</dd></div>
+            <div><dt>Обновляется</dt><dd>{{ quota.renews|date:"d.m.Y" }}</dd></div>
+        </dl>
+    </div>
+    <div class="task-columns">
+        <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-create' %}">Создать задачу</a>
+        {% for job in my_tasks %}
+            <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-detail' job.pk %}">
+                <strong>{{ job.name }}</strong><small>{{ job.get_state_display }} · {{ job.gpu_count }} GPU</small>
+            </a>
+        {% endfor %}
+    </div>
+</section>

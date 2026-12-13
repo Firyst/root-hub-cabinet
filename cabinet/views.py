@@ -39,9 +39,9 @@ SECTIONS = {
         "title": "Чат-бот",
         "description": "Диалоги с моделями на сервере.",
     },
-    "inference": {
-        "title": "Инференс",
-        "description": "API и очередь GPU-задач.",
+    "tasks": {
+        "title": "Задачи",
+        "description": "Контейнеры и очередь задач CPU и GPU.",
     },
     "settings": {
         "title": "Настройки",

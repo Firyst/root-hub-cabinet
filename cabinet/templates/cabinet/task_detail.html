@@ -1,0 +1,15 @@
+{% extends "cabinet/layout.html" %}
+{% load static %}
+{% block title %}{{ job.name }}{% endblock %}
+{% block scripts %}<script src="{% static 'cabinet/task_live.js' %}" defer></script>{% endblock %}
+{% block content %}
+    <div class="node-dashboard">
+        <header class="cabinet-welcome management-heading">
+            <h1>{{ job.name }}</h1>
+            <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">К задачам</a>
+        </header>
+        <div class="node-dashboard" data-task-live="{% url 'cabinet:task-detail-live' job.pk %}">
+            {% include "cabinet/task_detail_panel.html" %}
+        </div>
+    </div>
+{% endblock %}

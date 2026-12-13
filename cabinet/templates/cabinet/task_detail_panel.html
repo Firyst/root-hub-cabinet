@@ -1,0 +1,44 @@
+{% load l10n %}
+<section class="cabinet-section task-stack">
+    <div class="management-heading">
+        <h2>Состояние</h2>
+        <span class="machine-status">{{ job.get_state_display }}</span>
+    </div>
+    <p>{{ job.wait_reason|default:job.outcome }}</p>
+    {% if attempt.progress_total %}
+        <div class="task-progress">
+            <progress value="{{ attempt.progress_done|unlocalize }}" max="{{ attempt.progress_total|unlocalize }}" aria-label="Прогресс задачи"></progress>
+            <span>{{ attempt.progress_done }} из {{ attempt.progress_total }}</span>
+        </div>
+    {% endif %}
+    <dl class="node-summary">
+        <div><dt>Владелец</dt><dd>{{ job.owner.username }}</dd></div>
+        <div><dt>Окружение</dt><dd>{{ job.environment.name }}</dd></div>
+        <div><dt>Ресурсы</dt><dd>{{ job.gpu_count }} GPU · {{ job.vcpus }} vCPU · {{ job.ram_mib }} МиБ</dd></div>
+    </dl>
+    <div class="management-actions">
+        {% if can_cancel %}
+            <form method="post" action="{% url 'cabinet:task-cancel' job.pk %}">
+                {% csrf_token %}
+                <button class="hero-button hero-button-secondary" type="submit">Отменить задачу</button>
+            </form>
+        {% endif %}
+        {% if job.result %}
+            <a class="hero-button hero-button-primary" href="{% url 'cabinet:task-result' job.pk %}">Скачать результат</a>
+        {% endif %}
+    </div>
+</section>
+{% if attempts %}
+    <section class="cabinet-section task-stack">
+        <h2>Попытки и логи</h2>
+        {% for item in attempts %}
+            <details class="task-attempt" data-task-attempt="{{ item.pk }}"{% if forloop.first %} open{% endif %}>
+                <summary>{{ item.started_at|date:"d.m.Y, H:i:s" }} · {% if item.finished_at %}{{ item.outcome }}{% else %}Выполняется{% endif %}</summary>
+                {% if item.gpu_ids %}<p>Карты {{ item.gpu_ids|join:", " }}</p>{% endif %}
+                {% if item.host_port %}<p>Тестовый проброс {{ item.host_port|unlocalize }}/{{ job.protocol }} → {{ job.container_port|unlocalize }}</p>{% endif %}
+                {% if item.finished_at %}<p>Завершена {{ item.finished_at|date:"d.m.Y, H:i:s" }} · Код выхода {{ item.exit_code }}</p>{% endif %}
+                <pre class="task-log">{{ item.log }}</pre>
+            </details>
+        {% endfor %}
+    </section>
+{% endif %}

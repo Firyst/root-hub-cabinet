@@ -1,0 +1,28 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Окружения задач{% endblock %}
+{% block content %}
+    <div class="node-dashboard">
+        <section class="cabinet-section">
+            <div class="management-heading">
+                <h1>Окружения задач</h1>
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-create' %}">К созданию задачи</a>
+            </div>
+            <p>Общая база <code>{{ base_image }}</code>. Тестовый воркер имитирует сборку.</p>
+            <form class="management-form" method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                {% include "cabinet/management_fields.html" with form=form only %}
+                <button class="hero-button hero-button-primary" type="submit">Добавить окружение</button>
+            </form>
+        </section>
+        <section class="cabinet-section task-stack">
+            <h2>Мои окружения</h2>
+            {% for environment in environments %}
+                <div class="task-queue-item">
+                    <strong>{{ environment.name }}</strong>
+                    <small>{{ environment.get_source_type_display }} · {{ environment.get_state_display }}</small>
+                    {% if environment.build_log %}<small>{{ environment.build_log }}</small>{% endif %}
+                </div>
+            {% empty %}<p>Загруженных окружений пока нет.</p>{% endfor %}
+        </section>
+    </div>
+{% endblock %}

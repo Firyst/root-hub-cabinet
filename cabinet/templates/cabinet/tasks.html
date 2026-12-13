@@ -1,0 +1,9 @@
+{% extends "cabinet/layout.html" %}
+{% load static %}
+{% block title %}Задачи{% endblock %}
+{% block scripts %}<script src="{% static 'cabinet/task_live.js' %}" defer></script>{% endblock %}
+{% block content %}
+    <div class="node-dashboard" data-task-live="{% url 'cabinet:tasks-live' %}">
+        {% include "cabinet/tasks_dashboard.html" %}
+    </div>
+{% endblock %}
