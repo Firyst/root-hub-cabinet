@@ -1,0 +1,20 @@
+[Unit]
+Description=Root Hub cabinet and landing page
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=@APP_USER@
+WorkingDirectory=@APP_HOME@
+EnvironmentFile=@APP_HOME@/.secrets/cabinet.env
+Environment=DJANGO_SETTINGS_MODULE=config.production
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@APP_HOME@/.venv/bin/python -m uvicorn config.asgi:application --host ${ROOT_HUB_BIND_HOST} --port 8000 --proxy-headers --forwarded-allow-ips ${ROOT_HUB_PROXY_IP}
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
