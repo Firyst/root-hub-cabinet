@@ -166,6 +166,11 @@ class TaskJobVolume(models.Model):
 
 
 class TaskAttempt(models.Model):
+    class Runtime(models.TextChoices):
+        MOCK = "mock", "Mock"
+        DOCKER = "docker", "Docker"
+        PODMAN = "podman", "Podman"
+
     class Stop(models.TextChoices):
         CANCEL = "cancel", "Отмена"
         PREEMPT = "preempt", "Вытеснение"
@@ -175,6 +180,9 @@ class TaskAttempt(models.Model):
     job = models.ForeignKey(TaskJob, on_delete=models.PROTECT, related_name="attempts")
     worker_id = models.UUIDField()
     container_id = models.CharField(max_length=100)
+    runtime = models.CharField(max_length=8, choices=Runtime.choices, default=Runtime.MOCK)
+    runtime_stop_sent_at = models.DateTimeField(null=True)
+    runtime_removed_at = models.DateTimeField(null=True)
     gpu_ids = models.JSONField(default=list)
     host_port = models.PositiveIntegerField(null=True)
     started_at = models.DateTimeField()

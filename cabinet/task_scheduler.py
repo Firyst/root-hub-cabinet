@@ -1,6 +1,7 @@
 """Admission, reservations and completion for the task queue."""
 
 import json
+import re
 from datetime import datetime, timedelta
 
 from django.db import transaction
@@ -87,15 +88,20 @@ def record_log(attempt, line):
     attempt.log = (attempt.log + line[-LOG_LIMIT:].rstrip("\r\n") + "\n")[-LOG_LIMIT:]
 
 
-def start_attempt(job, worker_id, now, deadline, devices, port):
+def is_local_image(value):
+    return re.fullmatch(r"sha256:[0-9a-f]{64}", value) is not None
+
+
+def start_attempt(job, worker_id, now, deadline, devices, port, runtime):
     attempt = TaskAttempt(
         job=job, worker_id=worker_id, gpu_ids=devices, host_port=port, started_at=now, deadline=deadline,
-        mock_step=job.checkpoint,
+        mock_step=job.checkpoint, runtime=runtime,
     )
-    attempt.container_id = f"mock-{attempt.pk}"
-    record_log(attempt, "Тестовый контейнер запущен.")
-    if port is not None:
-        record_log(attempt, f"Тестовый проброс {port}/{job.protocol} → {job.container_port}.")
+    if runtime == TaskAttempt.Runtime.MOCK:
+        attempt.container_id = f"mock-{attempt.pk}"
+        record_log(attempt, "Тестовый контейнер запущен.")
+        if port is not None:
+            record_log(attempt, f"Тестовый проброс {port}/{job.protocol} → {job.container_port}.")
     attempt.save(force_insert=True)
     TaskCharge.objects.bulk_create([
         TaskCharge(attempt=attempt, period=period, reserved_seconds=seconds)
@@ -194,12 +200,22 @@ def preempt_for(job, attempts, metrics, devices, now):
     return False
 
 
-def schedule(worker_id, now, metrics, devices, cpu_threshold, ports):
+def schedule(worker_id, now, metrics, devices, cpu_threshold, ports, *, runtime=TaskAttempt.Runtime.MOCK):
     attempts = list(TaskAttempt.objects.filter(finished_at__isnull=True).select_related("job").order_by("started_at", "pk"))
     reserved_devices = set()
     admission_metrics = metrics.copy()
     queued = list(TaskJob.objects.filter(state=State.QUEUED).order_by("priority", "created_at", "pk"))
     for job in queued:
+        if runtime != TaskAttempt.Runtime.MOCK:
+            if job.gpu_count or job.container_port is not None:
+                wait_for(job, "Для задачи нужен воркер с GPU или поддержкой проброса портов.")
+                continue
+            if not is_local_image(job.image_id):
+                wait_for(job, "Для CPU-воркера нужен зарегистрированный локальный образ.")
+                continue
+        elif is_local_image(job.image_id):
+            wait_for(job, "Для задачи нужен реальный CPU-воркер.")
+            continue
         deadline = now + timedelta(minutes=job.max_minutes)
         if not can_reserve(job, now, deadline):
             wait_for(job, "Недостаточно GPU-часов для указанного времени работы.")
@@ -225,5 +241,5 @@ def schedule(worker_id, now, metrics, devices, cpu_threshold, ports):
             if len(available) < job.gpu_count:
                 reserved_devices.update(available)
             continue
-        attempts.append(start_attempt(job, worker_id, now, deadline, available[:job.gpu_count], port))
+        attempts.append(start_attempt(job, worker_id, now, deadline, available[:job.gpu_count], port, runtime))
         admission_metrics["ram_free_mib"] -= job.ram_mib

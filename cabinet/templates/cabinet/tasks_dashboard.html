@@ -4,7 +4,7 @@
         <div class="node-overview-heading">
             <h1 id="tasks-title">Задачи</h1>
             <span class="machine-status{% if fresh %} machine-status-running{% endif %}">
-                {% if fresh %}Тестовый воркер на связи{% else %}Нет связи с воркером{% endif %}
+                {% if fresh %}{% if metrics.mock %}Тестовый воркер на связи{% else %}CPU-воркер на связи{% endif %}{% else %}Нет связи с воркером{% endif %}
             </span>
         </div>
         {% if node.updated_at %}
@@ -17,7 +17,7 @@
     <dl class="node-metrics" aria-label="Состояние GPU-ВМ">
         <div class="node-metric">
             <dt>CPU</dt>
-            <dd>{% if metrics %}{{ metrics.cpu_percent|floatformat:1 }}%{% else %}—{% endif %}</dd>
+            <dd>{% if metrics.cpu_percent != None %}{{ metrics.cpu_percent|floatformat:1 }}%{% else %}—{% endif %}</dd>
             {% if metrics %}<dd class="node-metric-detail">Логических ядер {{ metrics.cpus }}</dd>{% endif %}
         </div>
         {% include "cabinet/node_capacity.html" with label="ОЗУ" capacity=ram only %}

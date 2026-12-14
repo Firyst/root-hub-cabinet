@@ -131,6 +131,8 @@ def tick(worker_id: UUID, config: MockConfig, *, now=None):
 
     # A mock has no external process. The new lease holder continues the persisted attempt.
     active = list(TaskAttempt.objects.filter(finished_at__isnull=True).select_related("job"))
+    if any(attempt.runtime != TaskAttempt.Runtime.MOCK for attempt in active):
+        return False
     if node.worker_id != worker_id:
         TaskAttempt.objects.filter(finished_at__isnull=True).update(worker_id=worker_id)
     build_environment(config)

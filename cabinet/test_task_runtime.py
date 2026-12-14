@@ -1,0 +1,119 @@
+from datetime import timedelta
+from uuid import uuid4
+from unittest.mock import Mock, patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+
+from .task_mock import MockConfig, release, tick
+from .task_models import TaskAttempt, TaskEnvironment, TaskJob
+from .task_runtime import ContainerEngine, RuntimeUnavailable, advance_cpu, claim_cpu, container_name, remove_finished
+from .task_scheduler import cancel_job, record_log
+
+
+class CpuRuntimeTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user("cpu")
+        self.environment = TaskEnvironment.objects.create(name="Ubuntu", image_id="sha256:" + "a" * 64)
+        self.worker = uuid4()
+        self.metrics = {"mock": False, "cpus": 8, "load": [0] * 3, "ram_total_mib": 8192, "ram_free_mib": 8192}
+        self.engine = Mock(spec=ContainerEngine)
+        self.engine.name = TaskAttempt.Runtime.PODMAN
+
+    def job(self, image=None, **options):
+        return TaskJob.objects.create(
+            name="job", owner=self.owner, environment=self.environment,
+            image_id=self.environment.image_id if image is None else image, **options,
+        )
+
+    def claim(self, worker=None):
+        return claim_cpu(worker or self.worker, self.engine.name, self.metrics, 0.7)
+
+    def test_real_worker_leaves_mock_gpu_and_port_jobs_in_queue(self):
+        jobs = [self.job("mock-python"), self.job(gpu_count=1), self.job(container_port=8080)]
+        local = self.job()
+        self.assertTrue(self.claim())
+        for job in jobs:
+            job.refresh_from_db()
+            self.assertEqual(job.state, TaskJob.State.QUEUED)
+            self.assertTrue(job.wait_reason)
+        self.assertEqual(local.attempts.get().runtime, TaskAttempt.Runtime.PODMAN)
+
+    def test_adopts_container_after_worker_change_without_creating_again(self):
+        job = self.job()
+        self.claim()
+        attempt = job.attempts.get()
+        release(self.worker)
+        self.assertFalse(tick(uuid4(), MockConfig()))
+        replacement = uuid4()
+        self.assertTrue(self.claim(replacement))
+        self.engine.inspect.return_value = {"Id": "existing", "State": {"Status": "running"}}
+        advance_cpu(self.engine, replacement, attempt.pk)
+        self.engine.create.assert_not_called()
+        self.engine.require.assert_not_called()
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.container_id, "existing")
+        self.assertEqual(attempt.worker_id, replacement)
+
+    def test_missing_previous_container_is_interrupted_without_restarting(self):
+        job = self.job()
+        self.claim()
+        attempt = job.attempts.get()
+        attempt.container_id = "lost"
+        attempt.save(update_fields=("container_id",))
+        self.engine.inspect.return_value = None
+        advance_cpu(self.engine, self.worker, attempt.pk)
+        self.engine.create.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.state, TaskJob.State.INTERRUPTED)
+
+    def test_cancel_signals_then_records_termination(self):
+        job = self.job()
+        self.claim()
+        attempt = job.attempts.get()
+        self.engine.inspect.return_value = {"Id": "running", "State": {"Status": "running"}}
+        cancel_job(job.pk)
+        advance_cpu(self.engine, self.worker, attempt.pk)
+        self.engine.require.assert_called_once_with("container", "kill", "--signal=TERM", container_name(attempt))
+        attempt.refresh_from_db()
+        self.assertIsNotNone(attempt.runtime_stop_sent_at)
+        with patch("cabinet.task_runtime.timezone.now", return_value=timezone.now() + timedelta(seconds=6)):
+            advance_cpu(self.engine, self.worker, attempt.pk)
+        self.engine.require.assert_called_with("container", "kill", "--signal=KILL", container_name(attempt))
+        self.engine.inspect.return_value = {"Id": "running", "State": {"Status": "exited", "ExitCode": 137}}
+        advance_cpu(self.engine, self.worker, attempt.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.state, TaskJob.State.CANCELLED)
+        remove_finished(self.engine)
+        attempt.refresh_from_db()
+        self.assertIsNotNone(attempt.runtime_removed_at)
+
+    def test_crash_exit_persists_progress_and_log_when_runtime_finishes(self):
+        job = self.job()
+        self.claim()
+        attempt = job.attempts.get()
+        self.engine.inspect.return_value = {"Id": "finished", "State": {"Status": "exited", "ExitCode": 17}}
+
+        def output(current):
+            record_log(current, 'PROGRESS {"done":1,"total":2}')
+            record_log(current, "Actual failure.")
+
+        self.engine.capture.side_effect = output
+        advance_cpu(self.engine, self.worker, attempt.pk)
+        attempt.refresh_from_db()
+        job.refresh_from_db()
+        self.assertEqual((attempt.progress_done, attempt.progress_total), (1, 2))
+        self.assertIn("Actual failure.", attempt.log)
+        self.assertEqual(attempt.exit_code, 17)
+        self.assertEqual(job.state, TaskJob.State.FAILED)
+
+    def test_terminal_container_finishes_if_logs_are_unavailable(self):
+        job = self.job()
+        self.claim()
+        attempt = job.attempts.get()
+        self.engine.inspect.return_value = {"Id": "dead", "State": {"Status": "dead", "ExitCode": 17}}
+        self.engine.capture.side_effect = RuntimeUnavailable("logs")
+        advance_cpu(self.engine, self.worker, attempt.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.state, TaskJob.State.FAILED)
