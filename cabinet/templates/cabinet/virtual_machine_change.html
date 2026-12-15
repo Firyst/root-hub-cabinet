@@ -2,6 +2,7 @@
 {% load static %}
 {% block title %}Изменить конфигурацию ВМ{% endblock %}
 {% block scripts %}
+    <script defer src="{% static 'cabinet/virtual_machine_change.js' %}"></script>
     {% if confirm %}<script defer src="{% static 'cabinet/virtual_machine_create.js' %}?v=2"></script>{% endif %}
 {% endblock %}
 {% block content %}

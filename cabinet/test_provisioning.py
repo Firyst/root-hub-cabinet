@@ -70,7 +70,7 @@ class ProvisioningTests(TestCase):
             "newid": 104, "name": "vm-sandbox", "full": 1, "storage": "local-zfs",
         })
         api.put.assert_any_call("/nodes/server01/qemu/104/config", {
-            "sockets": 1, "cores": 2, "vcpus": 2, "memory": 2048, "balloon": 0, "onboot": 0,
+            "sockets": 1, "cores": 2, "vcpus": 2, "memory": 2048, "balloon": 0, "onboot": 1,
             "ciuser": "firyst", "cipassword": "$6$example", "ipconfig0": "ip=192.168.100.104/24,gw=192.168.100.1",
             "boot": "order=scsi0", "sshkeys": quote(self.job.ssh_public_key, safe=""),
         })

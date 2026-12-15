@@ -357,6 +357,8 @@ class VirtualMachineChangeView(CabinetView):
         return None
 
     def render_form(self, machine, form, *, confirm=False, blocked=None):
+        if machine.disk_mib:
+            form.fields["disk_mib"].widget.attrs["min"] = machine.disk_mib
         return self.render_to_response(self.get_context_data(
             section="virtual-machines", machine=machine, form=form, confirm=confirm, blocked=blocked,
         ), status=409 if blocked else 200)

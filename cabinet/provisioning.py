@@ -115,7 +115,7 @@ def provision_step(client, job):
             machine.save(update_fields=["proxmox_uuid"])
         options = {
             "sockets": 1, "cores": machine.vcpus, "vcpus": machine.vcpus,
-            "memory": machine.ram_mib, "balloon": 0, "onboot": 0,
+            "memory": machine.ram_mib, "balloon": 0, "onboot": 1,
             "ciuser": machine.guest_username, "cipassword": job.password_hash,
             "ipconfig0": f"ip=192.168.100.{machine.vmid}/24,gw=192.168.100.1",
             "boot": f"order={BOOT_DISK}",

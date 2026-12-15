@@ -81,6 +81,16 @@ class ConfigurationChangeTests(TestCase):
                                          {"action": "start"}).status_code, 409)
         self.assertEqual(quota.machine_count, 1)
 
+    @patch("cabinet.views.refresh_virtual_machines")
+    def test_only_disk_is_limited_to_current_size(self, refresh):
+        data = {"vcpus": 1, "ram_mib": 1024, "disk_mib": self.machine.disk_mib}
+        for page in (self.client.get(self.url), self.client.post(self.url, data)):
+            form = page.context["form"]
+            self.assertIn('min="16384"', str(form["disk_mib"]))
+            for field in ("vcpus", "ram_mib"):
+                self.assertIn('min="1"', str(form[field]))
+        self.assertRedirects(self.client.post(self.url, {**data, "confirmed": "1"}), self.detail)
+
     def test_smaller_disk_running_guest_and_expired_quota(self):
         self.assertContains(self.client.post(self.url, {**self.data, "disk_mib": 8192}), "Диск можно только увеличить.")
         self.machine.status = "running"
