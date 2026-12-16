@@ -18,7 +18,8 @@ async function refreshVirtualMachines() {
                 const snapshot = await response.text();
                 if (!vmPanel.contains(document.activeElement)) {
                     vmPanel.innerHTML = snapshot;
-                    if (vmPanel.hasAttribute("data-reload-after-change") && !vmPanel.querySelector("[data-vm-config-pending]")) {
+                    if ((vmPanel.hasAttribute("data-reload-after-change") && !vmPanel.querySelector("[data-vm-config-pending]")) ||
+                        (vmPanel.hasAttribute("data-reload-after-disconnect") && !vmPanel.querySelector("[data-disconnecting]"))) {
                         window.location.reload();
                     }
                 }

@@ -113,3 +113,5 @@ if not isinstance(COMPUTE_TOKENS, dict) or any(
     for name, digest in COMPUTE_TOKENS.items()
 ):
     raise ValueError("Invalid COMPUTE_TOKENS node name or SHA-256 digest")
+
+HOST_ROUTES_DIGEST = os.environ.get("HOST_ROUTES_DIGEST", "")

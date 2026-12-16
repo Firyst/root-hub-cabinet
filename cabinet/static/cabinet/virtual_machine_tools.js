@@ -116,3 +116,7 @@ function showPowerResult(task, title, message) {
         powerResult.textContent = message;
     }
 }
+
+const domainDialog = document.querySelector("[data-domain-dialog]");
+document.querySelector("[data-show-domain]")?.addEventListener("click", () => domainDialog.showModal());
+domainDialog?.querySelector("[data-domain-close]").addEventListener("click", () => domainDialog.close());

@@ -4,9 +4,9 @@
     {% if machine.status != "creating" and not machine.deletion_requested_at and not machine.changing_configuration %}
         <script src="{% static 'cabinet/virtual_machine_delete.js' %}" defer></script>
     {% endif %}
-    <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=3" defer></script>
+    <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=4" defer></script>
     <script src="{% static 'cabinet/virtual_machine_statistics.js' %}?v=2" defer></script>
-    {% if not machine.management_blocked %}<script src="{% static 'cabinet/virtual_machine_tools.js' %}?v=2" defer></script>{% endif %}
+    {% if not machine.management_blocked %}<script src="{% static 'cabinet/virtual_machine_tools.js' %}?v=3" defer></script>{% endif %}
 {% endblock %}
 {% block title %}{{ machine.name }}{% endblock %}
 {% block content %}
@@ -24,7 +24,8 @@
 
     <div class="machine-detail-layout">
         <div class="machine-live-panels" data-vm-live="{% url 'cabinet:virtual-machine-live' machine.pk %}"
-             {% if machine.changing_configuration %}data-reload-after-change{% endif %}>
+             {% if machine.changing_configuration %}data-reload-after-change{% endif %}
+             {% if route.remove %}data-reload-after-disconnect{% endif %}>
             {% include "cabinet/virtual_machine_snapshot.html" %}
         </div>
 
@@ -58,6 +59,15 @@
                         Перезагрузить
                     </button>
                 </div>
+                {% if can_route %}
+                    <button class="hero-button hero-button-secondary" type="button" data-show-domain>
+                        <svg class="machine-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/>
+                            <path d="M3 12h18"/>
+                        </svg>
+                        Настроить домен
+                    </button>
+                {% endif %}
                 <button class="hero-button hero-button-secondary" type="button" data-show-ssh>
                     <svg class="machine-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="8" cy="8" r="4"/>
@@ -88,6 +98,40 @@
             <button class="hero-button hero-button-primary" type="submit" data-power-confirm>Подтвердить</button>
         </form>
     </dialog>
+
+    {% if can_route %}
+    <dialog class="machine-dialog" aria-labelledby="domain-title" data-domain-dialog>
+        <h2 id="domain-title">Настройка домена</h2>
+        <p>Сервис станет доступен всем по HTTPS. На выбранном порту ВМ должен работать обычный HTTP без TLS.</p>
+        <form method="post" class="machine-create-form" action="{% url 'cabinet:vm-domain' machine.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="revision" value="{{ route.revision|default:'' }}">
+            <div class="form-field">
+                <label for="domain-name">Субдомен</label>
+                <div class="domain-name">
+                    <input required id="domain-name" name="name" maxlength="63" pattern="[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?"
+                           placeholder="sandbox" autocapitalize="none" value="{{ route.name|default:'' }}" {% if route %}readonly{% endif %}>
+                    <span>.root-hub.ru</span>
+                </div>
+                {% if not route %}<small>Строчные латинские буквы, цифры и дефис внутри имени. До 63 символов.</small>{% endif %}
+            </div>
+            <div class="form-field">
+                <label for="domain-port">HTTP-порт приложения</label>
+                <input required type="number" min="1" max="65535" name="port" id="domain-port" value="{{ route.port|default:443|unlocalize }}">
+            </div>
+            {% if route %}<p>Для смены имени сначала отключи домен.</p>{% endif %}
+            <div class="machine-dialog-actions">
+                <button type="button" class="hero-button hero-button-secondary" data-domain-close>Закрыть</button>
+                {% if not route.remove %}
+                <button type="submit" name="action" value="save" class="hero-button hero-button-primary">{% if route %}Сохранить{% else %}Подключить домен{% endif %}</button>
+                {% endif %}
+            </div>
+            {% if route and not route.remove %}
+                <button type="submit" name="action" value="remove" class="hero-button hero-button-secondary" formnovalidate>Отключить домен</button>
+            {% endif %}
+        </form>
+    </dialog>
+    {% endif %}
 
     <dialog class="machine-dialog" aria-labelledby="vm-ssh-title" data-ssh-dialog>
         <h2 id="vm-ssh-title">Команда SSH</h2>

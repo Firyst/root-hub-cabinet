@@ -1513,3 +1513,30 @@
         grid-template-columns: 1fr;
     }
 }
+
+.domain-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.vm-domain {
+    overflow-wrap: anywhere;
+}
+
+.vm-domain small {
+    display: block;
+    margin-top: 0.3rem;
+    color: var(--muted);
+}
+
+.machine-dialog .machine-create-form {
+    margin-top: 0;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.domain-name + small {
+    color: var(--muted);
+    margin-top: 0.35rem;
+}

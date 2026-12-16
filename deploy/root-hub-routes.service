@@ -1,0 +1,24 @@
+[Unit]
+Description=Reconcile Root Hub VM routes
+After=network-online.target nginx.service pve-cluster.service
+Wants=network-online.target
+ConditionPathExists=/etc/pve/qemu-server
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/root-hub/routes/routes.py
+RuntimeDirectory=root-hub-routes
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
+StateDirectory=root-hub-routes
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+TimeoutStartSec=100

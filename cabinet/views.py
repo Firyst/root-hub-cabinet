@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -103,11 +104,15 @@ class VirtualMachineView(CabinetView):
 
     def get_context_data(self, pk, **kwargs):
         machine = get_object_or_404(self.request.user.virtual_machines, pk=pk)
+        route = machine.routes.first()
+        can_route = bool(settings.HOST_ROUTES_DIGEST and (route or (
+            machine.proxmox_uuid and 102 <= machine.vmid <= 199 and not machine.subdomain
+        )))
         ssh_command = (
             f"ssh -p 4{machine.vmid}0 {machine.guest_username or 'user'}@root-hub.ru" if 100 <= machine.vmid <= 999 else None
         )
         return super().get_context_data(
-            section="virtual-machines", machine=machine, ssh_command=ssh_command,
+            section="virtual-machines", machine=machine, ssh_command=ssh_command, route=route, can_route=can_route,
             quota=getattr(self.request.user, "virtual_machine_quota", None), **kwargs
         )
 
@@ -183,6 +188,9 @@ class VirtualMachineDeleteView(LoginRequiredMixin, View):
             return detail
         if machine.deletion_requested_at is not None:
             return overview
+        if machine.routes.exists():
+            messages.error(request, "Сначала отключи домен и дождись подтверждения агента.")
+            return detail
         if machine.changing_configuration:
             messages.error(request, "Дождись изменения конфигурации.")
             return detail

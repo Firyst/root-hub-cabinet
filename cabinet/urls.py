@@ -8,6 +8,7 @@ from .task_views import (
     TasksLiveView, TasksView,
 )
 from .task_volume_views import TaskVolumeAccessView, TaskVolumeClearView, TaskVolumesView, VolumeUsageView
+from . import routes
 from .compute_api import heartbeat
 from .task_worker_api import mock_worker_poll
 from .views import (
@@ -19,6 +20,8 @@ from .views import (
 app_name = "cabinet"
 
 urlpatterns = [
+    path("host/v1/routes/", routes.sync, name="host-routes"),
+    path("virtual-machines/<int:pk>/domain/", routes.configure, name="vm-domain"),
     path("", CabinetView.as_view(), name="home"),
     path("login/", LoginView.as_view(template_name="cabinet/login.html"), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),

@@ -1,3 +1,4 @@
+{% load l10n %}
 {% load resource_amounts %}
 <section class="cabinet-section machine-state" aria-labelledby="vm-state-title">
     <h2 id="vm-state-title">Состояние</h2>
@@ -68,7 +69,16 @@
         </div>
         <div>
             <dt>Субдомен</dt>
-            <dd>{% if machine.subdomain %}<code>{{ machine.subdomain }}.root-hub.ru</code>{% else %}—{% endif %}</dd>
+            <dd class="vm-domain">
+                {% for domain in machine.routes.all %}
+                    {% if domain.state == 'active' and not domain.remove %}
+                        <a href="https://{{ domain.name }}.root-hub.ru/" target="_blank" rel="noopener noreferrer">{{ domain.name }}.root-hub.ru</a>
+                    {% else %}{{ domain.name }}.root-hub.ru{% endif %}
+                    <small {% if domain.remove %}data-disconnecting{% endif %}>{{ domain.status_label }} · HTTP {{ domain.port|unlocalize }}</small>
+                {% empty %}
+                    {% if machine.subdomain %}<code>{{ machine.subdomain }}.root-hub.ru</code>{% else %}—{% endif %}
+                {% endfor %}
+            </dd>
         </div>
     </dl>
 </section>

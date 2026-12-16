@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Root Hub VM routes
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

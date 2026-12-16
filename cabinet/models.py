@@ -270,3 +270,30 @@ class InferenceRow(models.Model):
 from .task_models import (
     ComputeNode, TaskAsset, TaskAttempt, TaskCharge, TaskEnvironment, TaskJob, TaskJobVolume, TaskNode, TaskQuota, TaskVolume,
 )
+
+
+class VMRoute(models.Model):
+    class State(models.TextChoices):
+        PENDING = "pending", "Применяется"
+        ACTIVE = "active", "Подключён"
+        BLOCKED = "blocked", "Проверка на хосте не пройдена"
+        ERROR = "error", "Ошибка применения"
+
+    machine = models.ForeignKey(VirtualMachine, on_delete=models.PROTECT, related_name="routes")
+    name = models.CharField(max_length=63, unique=True)
+    port = models.PositiveIntegerField()
+    vmid = models.PositiveIntegerField()
+    identity = models.UUIDField()
+    revision = models.UUIDField(default=uuid.uuid4, unique=True)
+    remove = models.BooleanField(default=False)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.PENDING)
+    requested_at = models.DateTimeField(default=timezone.now)
+    reported_at = models.DateTimeField(null=True)
+
+    @property
+    def status_label(self):
+        if (timezone.now() - (self.reported_at or self.requested_at)).total_seconds() > 90:
+            return "Нет связи с агентом"
+        if self.remove and self.state != self.State.ERROR:
+            return "Отключается"
+        return self.get_state_display()
