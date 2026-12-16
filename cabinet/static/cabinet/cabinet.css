@@ -1494,3 +1494,22 @@
 .management-choice-field input[type="checkbox"] {
     flex-shrink: 0;
 }
+
+.compute-bars {
+    display: block;
+    width: 100%;
+    height: 2rem;
+    background: var(--line);
+    stroke: var(--accent, #74e4d6);
+    stroke-width: 3;
+}
+
+.compute-gpu > div {
+    min-width: 0;
+}
+
+@media (max-width: 480px) {
+    .compute-gpu {
+        grid-template-columns: 1fr;
+    }
+}

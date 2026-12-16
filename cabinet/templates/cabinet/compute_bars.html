@@ -1,0 +1,7 @@
+{% if bars %}
+    <svg class="compute-bars" viewBox="0 0 240 102" preserveAspectRatio="none" role="img" aria-label="Загрузка за последний час, от 0 до 100%">
+        <title>Загрузка за последний час · один замер в минуту</title>
+        {% for x, y in bars %}<path d="M{{ x|add:2 }} 102V{{ y }}"/>{% endfor %}
+    </svg>
+    <small>За последний час</small>
+{% endif %}

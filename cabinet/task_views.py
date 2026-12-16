@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
@@ -10,7 +11,7 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import View
 
 from .task_forms import TaskEnvironmentForm, TaskJobForm
-from .task_models import BASE_IMAGE, TaskAttempt, TaskEnvironment, TaskJob, TaskNode
+from .task_models import BASE_IMAGE, ComputeNode, TaskAttempt, TaskEnvironment, TaskJob, TaskNode
 from .task_scheduler import cancel_job, quota_status
 from .views import CabinetView
 
@@ -25,9 +26,41 @@ def latest_node():
     return TaskNode.objects.filter(pk=1).first()
 
 
+def history_bars(history, now, device=None):
+    start = int(now.timestamp()) // 60 - 59
+    bars = []
+    for point in history:
+        index = point["minute"] - start
+        value = point["cpu"] if device is None else point["gpu"].get(device)
+        if 0 <= index < 60 and value is not None:
+            bars.append((index * 4, 100 - round(value)))
+    return bars
+
+
+def compute_panels(now):
+    nodes = ComputeNode.objects.in_bulk(settings.COMPUTE_TOKENS.keys())
+    for name in sorted(settings.COMPUTE_TOKENS):
+        node = nodes.get(name)
+        if not node:
+            yield {"name": name}
+            continue
+        metrics = node.metrics
+        disks = {disk["name"]: capacity(disk["used_gib"], disk["total_gib"]) for disk in metrics["disks"]}
+        yield {
+            "name": name, "updated_at": node.updated_at, "metrics": metrics,
+            "fresh": node.updated_at > now - timedelta(seconds=15),
+            "ram": capacity((metrics["ram_total_mib"] - metrics["ram_free_mib"]) / 1024,
+                            metrics["ram_total_mib"] / 1024),
+            "system": disks.get("system"), "bulk": disks.get("bulk"),
+            "cpu_history": history_bars(node.history, now),
+            "cards": [{**card, "bars": history_bars(node.history, now, card["id"])}
+                      for card in metrics["gpus"]],
+        }
+
+
 def dashboard(owner):
     now = timezone.now()
-    node = latest_node()
+    node = None if settings.COMPUTE_TOKENS else latest_node()
     metrics = node.metrics if node else {}
     fresh = bool(node and node.lease_until and node.lease_until > now and node.updated_at >= now - timedelta(seconds=15))
     active = TaskAttempt.objects.filter(finished_at__isnull=True).select_related("job__owner")
@@ -39,7 +72,7 @@ def dashboard(owner):
     quota = quota_status(owner.pk, now)
     quota.update({key + "_hours": quota[key] / 3600 for key in ("limit", "used", "reserved", "available")})
     return {
-        "node": node, "metrics": metrics, "fresh": fresh, "gpus": gpus, "quota": quota,
+        "compute": list(compute_panels(now)), "node": node, "metrics": metrics, "fresh": fresh, "gpus": gpus, "quota": quota,
         "ram": capacity((metrics["ram_total_mib"] - metrics["ram_free_mib"]) / 1024, metrics["ram_total_mib"] / 1024)
         if metrics else None,
         "disks": [(disk["name"], capacity(disk["used_gib"], disk["total_gib"])) for disk in metrics.get("disks", ())],

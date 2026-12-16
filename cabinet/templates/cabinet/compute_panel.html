@@ -1,0 +1,54 @@
+{% load resource_amounts %}
+<section class="task-stack" aria-label="{{ host.name }}">
+    <div class="cabinet-welcome node-overview">
+        <div class="node-overview-heading">
+            {% if forloop.first %}<h1>Задачи</h1>{% else %}<h2>{{ host.name }}</h2>{% endif %}
+            <span data-compute-status class="machine-status{% if host.fresh %} machine-status-running{% endif %}">
+                {% if host.fresh %}Воркер на связи{% else %}Нет связи с воркером{% endif %}
+            </span>
+        </div>
+        <dl class="node-summary">
+            {% if forloop.first %}<div><dt>Нода</dt><dd>{{ host.name }}</dd></div>{% endif %}
+            {% if host.updated_at %}
+                <div><dt>{% if host.fresh %}Обновлено{% else %}Последние данные{% endif %}</dt>
+                    <dd>{{ host.updated_at|date:"d.m H:i:s" }}</dd></div>
+                <div><dt>Аптайм</dt><dd>{{ host.metrics.uptime|uptime_duration }}</dd></div>
+            {% else %}<div><dt>Ожидаем первый отчёт</dt></div>{% endif %}
+        </dl>
+    </div>
+    {% if host.updated_at %}
+    <dl class="node-metrics">
+        <div class="node-metric">
+            <dt>CPU · {{ host.metrics.cpus }} vCPU</dt>
+            <dd>{{ host.metrics.cpu_percent|floatformat:1|default:"—" }}%</dd>
+            <dd class="node-metric-detail">{% include "cabinet/compute_bars.html" with bars=host.cpu_history only %}</dd>
+        </div>
+        {% include "cabinet/node_capacity.html" with label="ОЗУ" capacity=host.ram only %}
+        {% include "cabinet/node_capacity.html" with label="Системный диск" capacity=host.system only %}
+        {% if host.bulk %}
+            {% include "cabinet/node_capacity.html" with label="Веса и датасеты" capacity=host.bulk only %}
+        {% else %}
+            <div class="node-metric"><dt>Веса и датасеты</dt><dd>Диск не подключён</dd></div>
+        {% endif %}
+        <div class="node-metric">
+            <dt>Load average</dt>
+            <dd>{% for value in host.metrics.load %}{{ value|floatformat:2 }}{% if not forloop.last %} / {% endif %}{% endfor %}</dd>
+            <dd class="node-metric-detail">1, 5 и 15 минут</dd>
+        </div>
+    </dl>
+    <h2>Видеокарты</h2>
+    {% for gpu in host.cards %}
+    <article class="cabinet-section task-gpu compute-gpu">
+        <div><h3>{{ gpu.name }}</h3><small>PCI {{ gpu.id }}</small></div>
+        <div><small>Загрузка</small><strong>{{ gpu.usage|floatformat:0|default:"—" }}%</strong>
+            {% include "cabinet/compute_bars.html" with bars=gpu.bars only %}</div>
+        <div><small>VRAM, МиБ</small><strong>{{ gpu.used_mib|floatformat:0|default:"—" }} / {{ gpu.total_mib|floatformat:0|default:"—" }}</strong>
+            <small>Мощность</small><strong>{{ gpu.power|floatformat:-1|default:"—" }} Вт</strong></div>
+        <div><small>Ядро / Hotspot / HBM</small>
+            <strong>{{ gpu.edge|floatformat:-1|default:"—" }} / {{ gpu.hotspot|floatformat:-1|default:"—" }} / {{ gpu.hbm|floatformat:-1|default:"—" }} °C</strong>
+            <small>Частоты ядра / памяти</small>
+            <strong>{{ gpu.core_mhz|floatformat:0|default:"—" }} / {{ gpu.memory_mhz|floatformat:0|default:"—" }} МГц</strong></div>
+    </article>
+    {% empty %}<p>Нет данных о видеокартах.</p>{% endfor %}
+    {% endif %}
+</section>

@@ -1,4 +1,9 @@
 {% load resource_amounts %}
+{% if compute %}
+    {% for host in compute %}
+        {% include "cabinet/compute_panel.html" %}
+    {% endfor %}
+{% else %}
 <section aria-labelledby="tasks-title">
     <div class="cabinet-welcome node-overview">
         <div class="node-overview-heading">
@@ -57,6 +62,7 @@
         <div class="cabinet-section"><p>{% if fresh %}Воркер не сообщил о GPU.{% else %}Данные о GPU пока недоступны.{% endif %}</p></div>
     {% endfor %}
 </section>
+{% endif %}
 <section class="task-stack" aria-labelledby="task-queue">
     <h2 id="task-queue">Общая очередь</h2>
     <div class="task-columns">
