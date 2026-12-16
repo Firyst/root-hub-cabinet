@@ -60,3 +60,13 @@ python -c "import json; from pathlib import Path; p=next(Path('/volumes').iterdi
 в /tmp. Для результатов используй /volumes/UUID, указанный рядом с галочкой.
 Сеть отключена. Бюджет очереди ограничен 14 vCPU и 68 ГиБ. Квот по объёму
 записи в том из контейнера пока нет. Используй только с доверенными пользователями.
+
+Для регистрации предустановленного образа PyTorch на VM100 выполни
+
+```bash
+./deploy/manage.sh register_task_image --engine compute --name 'PyTorch 2.5.1 · ROCm 6.2' localhost/rh-torch:rocm62
+```
+
+Регистрация добавляет готовое окружение всем пользователям. CPU-воркер
+не выдаёт доступ к GPU. [Проверка PyTorch на GPU](../ops/thermal/README.md)
+запускается отдельно на Compute.
