@@ -116,3 +116,6 @@ if not isinstance(COMPUTE_TOKENS, dict) or any(
 
 HOST_ROUTES_DIGEST = os.environ.get("HOST_ROUTES_DIGEST", "")
 HOST_STORAGE_DIGEST = os.environ.get("HOST_STORAGE_DIGEST", "")
+
+# Empty until the restricted SSH key is installed.
+VOLUME_COMPUTE_HOST = os.environ.get("VOLUME_COMPUTE_HOST", "")

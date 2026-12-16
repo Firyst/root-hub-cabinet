@@ -4,7 +4,7 @@
     <section class="cabinet-section task-stack">
         <h1>Очистить том «{{ volume.name }}»?</h1>
         {% if busy %}
-            <p>Том выбран в задаче, которая выполняется или стоит в очереди.</p>
+            <p>Том занят задачей или загрузкой. Дождись завершения или отмени её.</p>
             <div class="management-actions">
                 <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К томам</span></a>
             </div>

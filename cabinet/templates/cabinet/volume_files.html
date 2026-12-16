@@ -1,0 +1,85 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Файлы · {{ volume.name }}{% endblock %}
+{% block content %}
+<div class="node-dashboard">
+    <section class="cabinet-welcome">
+        <div class="management-heading">
+            <h1>{{ volume.name }}</h1>
+            <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">К хранилищу</a>
+        </div>
+        <p>{{ volume.get_storage_display }} · {% if volume.on_compute %}Compute{% else %}Локальный том{% endif %}{% if not owner %} · Только чтение{% elif busy %} · Том занят{% endif %}</p>
+        <code>{{ volume.mount_path }}</code>
+    </section>
+    {% for message in messages %}<p class="machine-action-message" role="status">{{ message }}</p>{% endfor %}
+    {% if owner and not busy %}
+    <section class="cabinet-section task-stack">
+        <h2>Добавить в папку</h2>
+        <div class="management-actions">
+            <button type="button" class="hero-button hero-button-secondary" data-open="mkdir">Новая папка</button>
+            <button type="button" class="hero-button hero-button-secondary" data-open="upload">Загрузить файл</button>
+            <button type="button" class="hero-button hero-button-secondary" data-open="url">По ссылке</button>
+            <button type="button" class="hero-button hero-button-primary" data-open="model">Hugging Face</button>
+        </div>
+    </section>
+    {% endif %}
+    <section class="cabinet-section task-stack">
+        <h2 class="file-path"><a href="?path=">{{ volume.name }}</a> / {{ path }}</h2>
+        {% if parent %}<a href="{{ parent }}">↑ На уровень выше</a>{% endif %}
+        {% for item in entries %}
+        <div class="file-entry">
+            {% if item.kind == "dir" %}
+                <a href="?path={% if path %}{{ path|urlencode:'' }}/{% endif %}{{ item.name|urlencode:'' }}">{% include 'cabinet/task_icon.html' with icon='folder' only %} {{ item.name }}</a><small>Папка</small>
+            {% elif item.kind == "file" %}
+                <a href="?path={{ path|urlencode:'' }}&amp;download={{ item.name|urlencode:'' }}" download>{% include 'cabinet/task_icon.html' with icon='download' only %} {{ item.name }}</a>
+                <small>{{ item.size|filesizeformat }}</small>
+            {% else %}<span>{{ item.name }}</span><small>Ссылка или спецфайл</small>{% endif %}
+            {% if owner and not busy %}<button type="button" class="file-remove" data-open="remove" data-name="{{ item.name }}">Удалить</button>{% endif %}
+        </div>
+        {% empty %}<p>Папка пуста.</p>{% endfor %}
+    </section>
+    {% if imports %}
+        <section class="cabinet-section task-stack">
+            <h2>Последние загрузки</h2>
+            {% for job in imports %}
+                <div class="task-queue-item">
+                    <strong>{{ job.path }}/{{ job.name }}</strong>
+                    {% if job.status == "failed" %}<span class="quota-alert">{{ job.error }}</span>
+                    {% elif job.status == "done" %}Готово · {{ job.downloaded|filesizeformat }}
+                    {% elif job.status == "queued" %}<span data-refresh>В очереди</span>
+                    {% elif job.status == "stopping" %}<span data-refresh>Останавливается</span>
+                    {% else %}<span data-refresh>Загружается · {{ job.downloaded|filesizeformat }}{% if job.count %} · файл {{ job.current }} из {{ job.count }}{% endif %}</span>{% endif %}
+                    {% if job.status == "queued" or job.status == "running" %}
+                        <form method="post">{% csrf_token %}
+                            <input type="hidden" name="path" value="{{ path }}">
+                            <input type="hidden" name="job" value="{{ job.pk }}">
+                            <button class="hero-button hero-button-secondary" name="action" value="cancel">Отменить</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </section>
+    {% endif %}
+    {% if owner and not busy %}
+        {% if not path and not entries %}
+            <button type="button" class="hero-button hero-button-secondary" data-open="drop" data-name="{{ volume.name }}">Удалить пустой том</button>
+        {% endif %}
+        <dialog class="machine-dialog" id="file-dialog" aria-labelledby="file-heading">
+            <h2 id="file-heading"></h2>
+            <form method="post" enctype="multipart/form-data" class="machine-create-form">
+                {% csrf_token %}
+                <input type="hidden" name="path" value="{{ path }}">
+                <input type="hidden" name="action">
+                <div data-field="source" class="form-field"><label for="source"></label><input id="source" name="source" required maxlength="4096"></div>
+                <div data-field="name" class="form-field"><label for="name"></label><input id="name" name="name" maxlength="255"></div>
+                <div data-field="file" class="form-field"><label for="file">Файл</label><input type="file" name="file" id="file" required></div>
+                <p data-hint></p>
+                <div class="machine-dialog-actions">
+                    <button type="button" class="hero-button hero-button-secondary" data-close>Отмена</button>
+                    <button name="confirm" value="yes" class="hero-button hero-button-primary" type="submit">Подтвердить</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}{% load static %}<script defer src="{% static 'cabinet/volume_files.js' %}"></script>{% endblock %}

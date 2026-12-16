@@ -9,6 +9,7 @@ from .task_views import (
 )
 from .task_volume_views import TaskVolumeAccessView, TaskVolumeClearView, TaskVolumesView, VolumeUsageView
 from . import routes
+from .volume_browser import VolumeBrowser
 from . import storage_health
 from .compute_api import heartbeat
 from .task_worker_api import mock_worker_poll
@@ -39,6 +40,7 @@ urlpatterns = [
     path("tasks/live/", TasksLiveView.as_view(), name="tasks-live"),
     path("tasks/create/", TaskCreateView.as_view(), name="task-create"),
     path("tasks/volumes/", TaskVolumesView.as_view(), name="task-volumes"),
+    path("tasks/volumes/<uuid:pk>/files/", VolumeBrowser.as_view(), name="volume-files"),
     path("tasks/volumes/<uuid:pk>/access/", TaskVolumeAccessView.as_view(), name="task-volume-access"),
     path("tasks/volumes/<uuid:pk>/clear/", TaskVolumeClearView.as_view(), name="task-volume-clear"),
     path("tasks/environments/", TaskEnvironmentsView.as_view(), name="task-environments"),

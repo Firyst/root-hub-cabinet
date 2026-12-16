@@ -77,6 +77,8 @@ class ContainerEngine:
         if self.name == TaskAttempt.Runtime.PODMAN:
             args.append("--userns=keep-id")
         for link in job.volume_links.select_related("volume"):
+            if link.volume.on_compute:
+                raise InvalidContainer("Для этого тома требуется удалённый исполнитель.")
             path = volume_path(link.volume)
             if path.is_symlink() or not path.is_dir():
                 raise InvalidContainer(f"Том «{link.volume.name}» недоступен.")

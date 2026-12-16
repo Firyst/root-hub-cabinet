@@ -1,10 +1,10 @@
 {% extends "cabinet/layout.html" %}
-{% block title %}Volumes{% endblock %}
+{% block title %}Хранилище{% endblock %}
 {% block content %}
     <div class="node-dashboard">
         <section class="cabinet-welcome">
             <div class="management-heading">
-                <h1>Volumes</h1>
+                <h1>Хранилище</h1>
                 <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К созданию задачи</span></a>
             </div>
             <dl class="node-summary">
@@ -29,7 +29,7 @@
             <h2>Мои тома</h2>
             {% for volume, size in volume_rows %}
                 <article class="task-queue-item">
-                    <h3>{{ volume.name }}</h3>
+                    <h3><a href="{% url 'cabinet:volume-files' volume.pk %}">{% include 'cabinet/task_icon.html' with icon='folder' only %} {{ volume.name }}</a></h3>
                     <small>{{ volume.get_storage_display }} · {% if size != None %}{{ size|filesizeformat }}{% else %}Размер недоступен{% endif %}</small>
                     <small>Путь в контейнере <code>{{ volume.mount_path }}</code></small>
                     <div class="management-actions">
@@ -56,7 +56,7 @@
                 <h2>Общие тома</h2>
                 {% for volume in shared_volumes %}
                     <article class="task-queue-item">
-                        <h3>{{ volume.name }}</h3>
+                        <h3><a href="{% url 'cabinet:volume-files' volume.pk %}">{% include 'cabinet/task_icon.html' with icon='folder' only %} {{ volume.name }}</a></h3>
                         <small>{{ volume.owner.username }} · {{ volume.get_storage_display }} · Только чтение</small>
                         <small>Путь в контейнере <code>{{ volume.mount_path }}</code></small>
                     </article>

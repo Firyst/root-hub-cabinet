@@ -8,11 +8,12 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import View
 
+from .volume_rpc import Problem
 from .management_views import ManagementView
 from .task_forms import TaskVolumeAccessForm, TaskVolumeForm
 from .task_models import TaskVolume
 from .task_volumes import (
-    VolumeUsage, change_access, clear_volume, create_volume, usage_by_owner, used_by_jobs, visible_volumes, volume_size,
+    VolumeUsage, change_access, clear_volume, create_volume, importing, usage_by_owner, used_by_jobs, visible_volumes, volume_sizes,
 )
 from .views import CabinetView
 
@@ -26,8 +27,7 @@ class TaskVolumesView(CabinetView):
         owned = self.request.user.task_volumes.all()
         total = VolumeUsage()
         rows = []
-        for volume in owned:
-            size = volume_size(volume)
+        for volume, size in volume_sizes(owned):
             total.add(size)
             rows.append((volume, size))
         shared = visible_volumes(self.request.user).exclude(owner=self.request.user).select_related("owner")
@@ -41,7 +41,7 @@ class TaskVolumesView(CabinetView):
         if form.is_valid():
             try:
                 create_volume(request.user, form.cleaned_data)
-            except (OSError, RuntimeError):
+            except (OSError, RuntimeError, Problem):
                 form.add_error("storage", "Не удалось создать папку на выбранном хранилище.")
             else:
                 messages.success(request, "Том создан.")
@@ -70,7 +70,7 @@ class TaskVolumeClearView(CabinetView):
 
     def get_context_data(self, pk, **kwargs):
         volume = get_object_or_404(self.request.user.task_volumes, pk=pk)
-        return super().get_context_data(section="tasks", volume=volume, busy=used_by_jobs(volume).exists(), **kwargs)
+        return super().get_context_data(section="tasks", volume=volume, busy=used_by_jobs(volume).exists() or importing(volume), **kwargs)
 
     def post(self, request, pk):
         volume = get_object_or_404(request.user.task_volumes, pk=pk)
@@ -80,7 +80,7 @@ class TaskVolumeClearView(CabinetView):
             clear_volume(volume)
         except ValidationError as error:
             messages.error(request, error.message)
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError, Problem):
             messages.error(request, "Не удалось полностью очистить том. Проверьте доступность хранилища.")
         else:
             messages.success(request, "Том очищен.")

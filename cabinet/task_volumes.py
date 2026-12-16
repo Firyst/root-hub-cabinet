@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
+from .volume_rpc import Problem, rpc
 from .task_models import TaskJob, TaskJobVolume, TaskVolume
 
 UNFINISHED = (TaskJob.State.QUEUED, TaskJob.State.RUNNING, TaskJob.State.STOPPING)
@@ -33,6 +34,8 @@ def visible_volumes(user):
 
 
 def volume_path(volume):
+    if volume.on_compute:
+        raise OSError("Remote volume has no local path")
     roots = {
         TaskVolume.Storage.RELIABLE: Path(settings.TASK_VOLUME_RELIABLE_ROOT).resolve(),
         TaskVolume.Storage.BULK: Path(settings.TASK_VOLUME_BULK_ROOT).resolve(),
@@ -45,6 +48,15 @@ def volume_path(volume):
 
 def create_volume(owner, fields):
     volume = TaskVolume(owner=owner, **fields)
+    if settings.VOLUME_COMPUTE_HOST:
+        volume.on_compute = True
+        rpc(volume, "create")
+        try:
+            volume.save(force_insert=True)
+        except Exception:
+            rpc(volume, "drop")
+            raise
+        return volume
     path = volume_path(volume)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.mkdir(mode=0o700)
@@ -54,6 +66,10 @@ def create_volume(owner, fields):
         path.rmdir()
         raise
     return volume
+
+
+def importing(volume):
+    return volume.imports.filter(status__in=["queued", "running", "stopping", "publishing"]).exists()
 
 
 def used_by_jobs(volume):
@@ -74,8 +90,13 @@ def change_access(volume, access):
 @transaction.atomic
 def clear_volume(volume):
     volume = TaskVolume.objects.select_for_update().get(pk=volume.pk)
+    if importing(volume):
+        raise ValidationError("Дождись завершения загрузки.")
     if used_by_jobs(volume).exists():
         raise ValidationError("Том выбран в задаче, которая выполняется или стоит в очереди.")
+    if volume.on_compute:
+        rpc(volume, "clear")
+        return
     fd = os.open(volume_path(volume), DIRECTORY_FLAGS)
     try:
         with os.scandir(fd) as entries:
@@ -94,6 +115,8 @@ def save_job_with_volumes(job, volume_ids):
     volumes = list(visible_volumes(job.owner).filter(pk__in=volume_ids).order_by("pk").select_for_update())
     if len(volumes) != len(volume_ids):
         raise ValidationError("Часть выбранных томов больше недоступна.")
+    if any(importing(v) for v in volumes):
+        raise ValidationError("Дождись загрузки файлов в выбранные тома.")
     job.save()
     TaskJobVolume.objects.bulk_create([
         TaskJobVolume(job=job, volume=volume, read_only=job.owner_id != volume.owner_id)
@@ -107,6 +130,8 @@ def propagate(error):
 
 def volume_size(volume):
     try:
+        if volume.on_compute:
+            return rpc(volume, "size")
         fd = os.open(volume_path(volume), DIRECTORY_FLAGS)
         try:
             seen = set()
@@ -127,12 +152,26 @@ def volume_size(volume):
             return size
         finally:
             os.close(fd)
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, Problem):
         return None
+
+
+def volume_sizes(volumes):
+    remote = [(v.storage, str(v.pk)) for v in volumes if v.on_compute]
+    sizes = {}
+    if remote:
+        try:
+            first = next(v for v in volumes if v.on_compute)
+            for index in range(0, len(remote), 400):
+                sizes.update(rpc(first, "sizes", items=remote[index:index + 400]))
+        except (OSError, Problem, ValueError):
+            pass
+    for volume in volumes:
+        yield volume, sizes.get(str(volume.pk)) if volume.on_compute else volume_size(volume)
 
 
 def usage_by_owner(volumes):
     totals = defaultdict(VolumeUsage)
-    for volume in volumes:
-        totals[volume.owner_id].add(volume_size(volume))
+    for volume, size in volume_sizes(volumes):
+        totals[volume.owner_id].add(size)
     return totals

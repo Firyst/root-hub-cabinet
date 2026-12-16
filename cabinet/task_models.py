@@ -82,6 +82,7 @@ class TaskVolume(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="task_volumes")
     name = models.CharField("Название", max_length=100)
+    on_compute = models.BooleanField(default=False, editable=False)
     storage = models.CharField("Хранилище", max_length=8, choices=Storage.choices)
     access = models.CharField("Доступ", max_length=8, choices=Access.choices, default=Access.PRIVATE)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -229,3 +230,17 @@ class ComputeNode(models.Model):
     updated_at = models.DateTimeField()
     metrics = models.JSONField()
     history = models.JSONField(default=list)
+
+
+class VolumeImport(models.Model):
+    volume = models.ForeignKey(TaskVolume, related_name="imports", on_delete=models.CASCADE)
+    action = models.CharField(max_length=8)
+    path = models.TextField(blank=True)
+    name = models.CharField(max_length=255)
+    source = models.TextField()
+    created = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=16, default="queued", db_index=True)
+    downloaded = models.PositiveBigIntegerField(default=0)
+    current = models.PositiveIntegerField(default=0)
+    count = models.PositiveIntegerField(default=0)
+    error = models.CharField(max_length=300, blank=True)
