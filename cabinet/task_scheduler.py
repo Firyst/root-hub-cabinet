@@ -210,6 +210,9 @@ def schedule(worker_id, now, metrics, devices, cpu_threshold, ports, *, runtime=
             if job.gpu_count or job.container_port is not None:
                 wait_for(job, "Для задачи нужен воркер с GPU или поддержкой проброса портов.")
                 continue
+            if job.volume_links.exclude(volume__on_compute=runtime == TaskAttempt.Runtime.COMPUTE).exists():
+                wait_for(job, "Выбранные тома недоступны на этом исполнителе.")
+                continue
             if not is_local_image(job.image_id):
                 wait_for(job, "Для CPU-воркера нужен зарегистрированный локальный образ.")
                 continue

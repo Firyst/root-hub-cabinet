@@ -1,8 +1,8 @@
 from django.core.management.base import BaseCommand, CommandError
 
-from cabinet.management.commands.tasks_cpu_worker import ENGINES
+from cabinet.management.commands.tasks_cpu_worker import ENGINES, get_engine
 from cabinet.task_models import TaskEnvironment
-from cabinet.task_runtime import ContainerEngine, RuntimeUnavailable
+from cabinet.task_runtime import RuntimeUnavailable
 from cabinet.task_scheduler import is_local_image
 
 
@@ -18,7 +18,7 @@ class Command(BaseCommand):
         if (not image or image.startswith("-") or not options["name"].strip() or len(options["name"]) > 100):
             raise CommandError("Укажите имя образа и название окружения длиной до 100 символов.")
         try:
-            image_id = ContainerEngine(options["engine"]).image_id(image)
+            image_id = get_engine(options["engine"]).image_id(image)
         except RuntimeUnavailable as error:
             raise CommandError(str(error)) from error
         if not is_local_image(image_id):

@@ -101,7 +101,7 @@ class ContainerEngine:
         # The CLI keeps stderr separate from stdout. Both streams are included.
         attempt.log = ""
         for line in (*result.stdout.splitlines(), *result.stderr.splitlines()):
-            record_log(attempt, line)
+            record_log(attempt, line.replace("\x00", "�"))
 
 
 def container_name(attempt):

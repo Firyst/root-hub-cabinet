@@ -6,14 +6,19 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
 
 from cabinet.task_mock import release
-from cabinet.task_models import TaskAttempt
+from cabinet.task_models import TaskAttempt, TaskJob
 from cabinet.task_runtime import ContainerEngine, RuntimeUnavailable, advance_cpu, claim_cpu, cpu_metrics, remove_finished
 
-ENGINES = (TaskAttempt.Runtime.DOCKER, TaskAttempt.Runtime.PODMAN)
+ENGINES = (TaskAttempt.Runtime.DOCKER, TaskAttempt.Runtime.PODMAN, TaskAttempt.Runtime.COMPUTE)
+
+
+def get_engine(name):
+    from cabinet.compute_runtime import ComputeEngine
+    return ComputeEngine(name) if name == "compute" else ContainerEngine(name)
 
 
 class Command(BaseCommand):
-    help = "Запускает локальные CPU-задачи из предварительно зарегистрированных образов."
+    help = "Запускает CPU-задачи из предварительно зарегистрированных образов."
 
     def add_arguments(self, parser):
         parser.add_argument("--engine", choices=ENGINES, default=TaskAttempt.Runtime.DOCKER)
@@ -21,7 +26,7 @@ class Command(BaseCommand):
         parser.add_argument("--once", action="store_true")
 
     def handle(self, *args, **options):
-        engine = ContainerEngine(options["engine"])
+        engine = get_engine(options["engine"])
         threshold = options["cpu_threshold"]
         if not 0 < threshold <= 4:
             raise CommandError("Порог CPU должен быть больше нуля и не больше 4.")
@@ -37,7 +42,16 @@ class Command(BaseCommand):
             while not stop.is_set():
                 close_old_connections()
                 try:
-                    if claim_cpu(worker_id, engine.name, cpu_metrics(), threshold):
+                    remote = engine.name == "compute"
+                    if remote and not options["once"] and not (
+                        TaskJob.objects.filter(state="queued", gpu_count=0, container_port=None,
+                                               image_id__startswith="sha256:").exists()
+                        or TaskAttempt.objects.filter(runtime=engine.name, runtime_removed_at__isnull=True).exists()
+                    ):
+                        stop.wait(2)
+                        continue
+                    metrics = engine.request("metrics") if remote else cpu_metrics()
+                    if claim_cpu(worker_id, engine.name, metrics, threshold):
                         active = list(TaskAttempt.objects.filter(
                             worker_id=worker_id, runtime=engine.name, finished_at__isnull=True,
                         ).values_list("pk", flat=True))

@@ -1484,6 +1484,7 @@
 }
 
 .management-choice-field label {
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     gap: 0.6rem;

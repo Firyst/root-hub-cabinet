@@ -64,13 +64,18 @@ class TaskEnvironmentForm(forms.Form):
         )
 
 
+class VolumeChoices(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, volume):
+        return f"{volume} · {volume.mount_path}"
+
+
 class TaskJobForm(forms.ModelForm):
     gpu_count = forms.TypedChoiceField(label="Число GPU", choices=[(count, count) for count in range(3)], coerce=int, initial=0)
     command = forms.CharField(
         label="Команда и аргументы", required=False, max_length=4096,
         help_text="Пустое поле использует команду из образа.",
     )
-    volumes = forms.ModelMultipleChoiceField(
+    volumes = VolumeChoices(
         label="Тома", queryset=TaskVolume.objects.none(), required=False, widget=forms.CheckboxSelectMultiple,
         help_text="Можно выбрать несколько. Общие тома других пользователей доступны для чтения.",
     )

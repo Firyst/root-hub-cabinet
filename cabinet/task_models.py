@@ -171,6 +171,7 @@ class TaskAttempt(models.Model):
         MOCK = "mock", "Mock"
         DOCKER = "docker", "Docker"
         PODMAN = "podman", "Podman"
+        COMPUTE = "compute", "Compute (Podman)"
 
     class Stop(models.TextChoices):
         CANCEL = "cancel", "Отмена"
