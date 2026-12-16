@@ -1,4 +1,6 @@
+import json
 import os
+import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -102,3 +104,12 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Per-node SHA-256 digests. The raw credential stays on the compute host.
+COMPUTE_TOKENS = json.loads(os.environ.get("COMPUTE_TOKENS", "{}"))
+if not isinstance(COMPUTE_TOKENS, dict) or any(
+    not re.fullmatch("[a-z0-9-]{1,48}", name)
+    or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+    for name, digest in COMPUTE_TOKENS.items()
+):
+    raise ValueError("Invalid COMPUTE_TOKENS node name or SHA-256 digest")

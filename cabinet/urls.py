@@ -8,6 +8,7 @@ from .task_views import (
     TasksLiveView, TasksView,
 )
 from .task_volume_views import TaskVolumeAccessView, TaskVolumeClearView, TaskVolumesView, VolumeUsageView
+from .compute_api import heartbeat
 from .task_worker_api import mock_worker_poll
 from .views import (
     CabinetView, NodeHistoryView, NodeMetricsView, NodeStatusView, SectionView, VirtualMachineChangeView, VirtualMachineConsoleView, VirtualMachineCreateView,
@@ -27,6 +28,7 @@ urlpatterns = [
     path("management/invite/", InviteCreateView.as_view(), name="invite-create"),
     path("management/accounts/<int:pk>/", ManageAccountView.as_view(), name="manage-account"),
     path("tasks/", TasksView.as_view(), name="tasks"),
+    path("tasks/worker/v1/<slug:name>/heartbeat/", heartbeat, name="compute-heartbeat"),
     path("tasks/worker/poll/", mock_worker_poll, name="task-worker-poll"),
     path("tasks/live/", TasksLiveView.as_view(), name="tasks-live"),
     path("tasks/create/", TaskCreateView.as_view(), name="task-create"),

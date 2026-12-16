@@ -220,3 +220,12 @@ class TaskCharge(models.Model):
             models.UniqueConstraint(fields=("attempt", "period"), name="cabinet_task_charge_period"),
         ]
         indexes = [models.Index(fields=("period",))]
+
+
+class ComputeNode(models.Model):
+    """Telemetry only. A heartbeat never acquires a scheduling lease."""
+
+    name = models.SlugField(primary_key=True, max_length=48)
+    updated_at = models.DateTimeField()
+    metrics = models.JSONField()
+    history = models.JSONField(default=list)

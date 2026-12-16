@@ -1,0 +1,21 @@
+[Unit]
+Description=Root Hub compute telemetry
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=rh-worker
+EnvironmentFile=/etc/root-hub/compute.env
+ExecStart=/usr/bin/python3 -I /opt/root-hub/agent.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
