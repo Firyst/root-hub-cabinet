@@ -1,0 +1,16 @@
+[Unit]
+Description=Root Hub read-only SMART and ZFS report
+After=network-online.target zfs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -o pipefail -c '/usr/bin/python3 -I /opt/root-hub/storage/storage.py | /usr/sbin/runuser -u rh-storage -- /usr/bin/python3 -I /opt/root-hub/storage/storage_send.py'
+TimeoutStartSec=4min
+UMask=0077
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK

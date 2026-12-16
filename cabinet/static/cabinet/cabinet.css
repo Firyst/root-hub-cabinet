@@ -1540,3 +1540,56 @@
     color: var(--muted);
     margin-top: 0.35rem;
 }
+
+.storage-item {
+    min-width: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 0.9rem;
+}
+
+.storage-item summary {
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.storage-item summary > * {
+    margin-right: 1rem;
+}
+
+.storage-values {
+    display: grid;
+    gap: 0.8rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.storage-values dt {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.storage-values dd {
+    margin: 0.3rem 0;
+    overflow-wrap: anywhere;
+}
+
+.storage-scroll {
+    overflow-x: auto;
+    margin-top: 1rem;
+}
+
+.storage-scroll table {
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+    border-spacing: 0.7rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.storage-warning {
+    color: #f4ca86;
+}
+
+.storage-item summary > span {
+    display: inline-block;
+    margin-block: 0.25rem;
+}

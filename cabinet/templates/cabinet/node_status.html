@@ -2,6 +2,7 @@
 {% load static %}
 {% block title %}Состояние ноды{% endblock %}
 {% block scripts %}
+    {% if storage_enabled %}<script src="{% static 'cabinet/storage_health.js' %}" defer></script>{% endif %}
     <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=4" defer></script>
     <script src="{% static 'cabinet/virtual_machine_statistics.js' %}?v=2" defer></script>
 {% endblock %}
@@ -37,5 +38,10 @@
                 </article>
             </div>
         </section>
+        {% if storage_enabled %}
+            <section class="cabinet-section task-stack" data-storage-url="{% url 'cabinet:node-storage' %}">
+                {% include "cabinet/storage_health.html" %}
+            </section>
+        {% endif %}
     </div>
 {% endblock %}

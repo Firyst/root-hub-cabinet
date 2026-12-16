@@ -297,3 +297,8 @@ class VMRoute(models.Model):
         if self.remove and self.state != self.State.ERROR:
             return "Отключается"
         return self.get_state_display()
+
+
+class StorageReport(models.Model):
+    received = models.DateTimeField(auto_now_add=True, db_index=True)
+    payload = models.JSONField()

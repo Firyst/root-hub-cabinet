@@ -15,7 +15,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView, View
 
-from . import node_status
+from . import node_status, storage_health
 from .deletion import DeletionError, request_remote_deletion
 from .forms import VirtualMachineChangeForm, VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachine, VirtualMachineChange, VirtualMachineRequest
@@ -63,7 +63,7 @@ class NodeStatusView(CabinetView):
     template_name = "cabinet/node_status.html"
 
     def get_context_data(self, **kwargs):
-        return super().get_context_data(section="node-status", **node_status.snapshot(), **kwargs)
+        return super().get_context_data(section="node-status", **node_status.snapshot(), **storage_health.overview(), **kwargs)
 
 
 @method_decorator(never_cache, name="dispatch")

@@ -16,7 +16,7 @@ def storage_amount(mib):
 
 @register.filter
 def uptime_duration(seconds):
-    if seconds is None:
+    if seconds is None or seconds == "":
         return "—"
     if seconds < 60:
         return f"{seconds} сек"

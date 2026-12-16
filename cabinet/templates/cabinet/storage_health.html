@@ -1,0 +1,49 @@
+<div class="node-overview-heading">
+    <h2>Диски и RAID</h2>
+    {% if received %}<small>{% if stale %}Нет связи · последние данные{% else %}Обновлено{% endif %} {{ received|date:"d.m H:i" }}</small>{% endif %}
+</div>
+{% if not storage %}
+    <p>Ожидаем первый отчёт с гипервизора.</p>
+{% else %}
+    {% if stale %}<p class="storage-warning">Данные старше 15 минут.</p>{% endif %}
+    {% if not storage.zfs_ok %}<p class="storage-warning">Не удалось проверить пулы ZFS.</p>{% endif %}
+    {% if not storage.smart_ok or not storage.disks %}<p class="storage-warning">Список SMART может быть неполным.</p>{% endif %}
+    {% if missing or missing_pools %}<p class="storage-warning">Пропало дисков по сравнению с началом периода — {{ missing }}, пулов — {{ missing_pools }}.</p>{% endif %}
+    {% if since %}<small>Прирост счётчиков с {{ since|date:"d.m H:i" }} · до 24 часов. Сброс означает уменьшение счётчика.</small>{% endif %}
+    {% for pool in storage.pools %}
+        <details class="storage-item" data-key="pool-{{ forloop.counter }}">
+            <summary><strong>ZFS · {% if user.is_superuser %}{{ pool.name }}{% else %}пул {{ forloop.counter }}{% endif %}</strong>
+                {% for node in pool.members %}{% if 'raidz' in node.label or 'mirror' in node.label %}{{ node.label|upper }} {% endif %}{% endfor %}
+                <span class="{% if pool.alert %}storage-warning{% else %}machine-status-running{% endif %}">{{ pool.state }}{% if pool.alert %} · Проверь пул{% elif pool.historical %} · Есть записи об ошибках{% endif %}</span>
+                {% if pool.scan == 'resilver' %}Восстановление{% elif pool.scan == 'scrub' %}Проверка scrub{% endif %}
+            </summary>
+            {% if pool.errors %}<p class="storage-warning">ZFS сообщает об ошибках данных или их статус неизвестен.</p>{% endif %}
+            <div class="storage-scroll"><table>
+                <thead><tr><th>Состав</th><th>Статус</th><th>Чтение</th><th>Запись</th><th>Контрольная сумма</th></tr></thead>
+                <tbody>{% for node in pool.members %}<tr {% if node.alert %}class="storage-warning"{% endif %}>
+                    <td>{% if forloop.first %}Пул{% elif user.is_superuser %}{{ node.label }}{% else %}Устройство {{ forloop.counter0 }}{% endif %}</td><td>{{ node.state }}</td>
+                    {% for label, value, change in node.rows %}<td>{{ value }} {% if change %}({{ change }}){% endif %}</td>{% endfor %}
+                </tr>{% endfor %}</tbody>
+            </table></div>
+        </details>
+    {% endfor %}
+    <h3>SMART</h3>
+    {% for disk in storage.disks %}
+        <details class="storage-item" data-key="disk-{{ disk.id|slice:":12"|default:forloop.counter }}">
+            <summary><strong>{% if user.is_superuser %}{{ disk.slot }} · {{ disk.model }}{% else %}Диск {{ forloop.counter }}{% endif %}</strong>
+                <span>{% if disk.values.temperature != None %}{{ disk.values.temperature }} °C{% else %}—{% endif %}</span>
+                <span class="{% if disk.alert %}storage-warning{% else %}machine-status-running{% endif %}">{{ disk.state }}{% if disk.alert %} · Требует внимания{% elif disk.historical %} · Есть записи об ошибках{% endif %}</span>
+            </summary>
+            <dl class="storage-values">
+                {% for label, value, change in disk.rows %}<div><dt>{{ label }}</dt><dd>{{ value }} {% if change %}({{ change }}){% endif %}</dd></div>
+                {% empty %}<div>Нет данных SMART</div>{% endfor %}
+            </dl>
+            {% if user.is_superuser and disk.attributes %}
+                <div class="storage-scroll"><table>
+                    <thead><tr><th>ID</th><th>Атрибут ATA</th><th>Текущий</th><th>Худший</th><th>Порог</th><th>RAW</th></tr></thead>
+                    <tbody>{% for a in disk.attributes %}<tr><td>{{ a.id }}</td><td>{{ a.name }}</td><td>{{ a.value }}</td><td>{{ a.worst }}</td><td>{{ a.threshold }}</td><td>{{ a.raw }}</td></tr>{% endfor %}</tbody>
+                </table></div>
+            {% endif %}
+        </details>
+    {% endfor %}
+{% endif %}

@@ -9,6 +9,7 @@ from .task_views import (
 )
 from .task_volume_views import TaskVolumeAccessView, TaskVolumeClearView, TaskVolumesView, VolumeUsageView
 from . import routes
+from . import storage_health
 from .compute_api import heartbeat
 from .task_worker_api import mock_worker_poll
 from .views import (
@@ -20,6 +21,8 @@ from .views import (
 app_name = "cabinet"
 
 urlpatterns = [
+    path("host/v1/storage/", storage_health.submit, name="host-storage"),
+    path("node-status/storage/", storage_health.panel, name="node-storage"),
     path("host/v1/routes/", routes.sync, name="host-routes"),
     path("virtual-machines/<int:pk>/domain/", routes.configure, name="vm-domain"),
     path("", CabinetView.as_view(), name="home"),
