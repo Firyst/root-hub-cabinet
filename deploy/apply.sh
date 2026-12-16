@@ -31,8 +31,12 @@ if [[ ! -f /etc/systemd/system/root-hub-imports.service ]]; then
 fi
 backup_dir="$PWD/.secrets/backups"
 mkdir -p "$backup_dir"
+tasks=()
+if systemctl is-enabled --quiet root-hub-tasks.service; then
+    tasks+=(root-hub-tasks.service)
+fi
 # Stop new web requests before taking the existing provisioning worker down.
-sudo systemctl stop root-hub-cabinet.service root-hub-provision.service root-hub-imports.service
+sudo systemctl stop root-hub-cabinet.service root-hub-provision.service root-hub-imports.service "${tasks[@]}"
 backup_file="$(mktemp "$backup_dir/cabinet-$(date +%Y%m%d-%H%M%S)-XXXXXX.dump")"
 if ! pg_dump --no-password --format=custom --file="$backup_file"; then
     rm -f -- "$backup_file"
@@ -43,5 +47,5 @@ echo "Database backup: $backup_file"
 
 .venv/bin/python manage.py migrate --noinput
 .venv/bin/python manage.py collectstatic --noinput
-sudo systemctl enable --now root-hub-cabinet.service root-hub-provision.service root-hub-imports.service
-sudo systemctl --no-pager status root-hub-cabinet.service root-hub-provision.service root-hub-imports.service
+sudo systemctl enable --now root-hub-cabinet.service root-hub-provision.service root-hub-imports.service "${tasks[@]}"
+sudo systemctl --no-pager status root-hub-cabinet.service root-hub-provision.service root-hub-imports.service "${tasks[@]}"
