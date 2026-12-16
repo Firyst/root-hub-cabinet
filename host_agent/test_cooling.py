@@ -71,16 +71,16 @@ class FanTests(unittest.TestCase):
     @patch.object(fan, "poll", side_effect=TimeoutError)
     def test_independent_failures_and_recovery(self, gpu, cpu, write):
         previous = {}
-        self.assertFalse(fan.cycle(previous, True))
+        self.assertFalse(fan.cycle(previous, True, rpm_error=""))
         self.assertEqual(write.call_args_list, [call(fan.CPU, 102), call(fan.GPU, 255)])
         write.reset_mock()
         cpu.side_effect = OSError("sensor")
         gpu.side_effect = None
         gpu.return_value = (10000,) * 5 + (53000,)
-        self.assertFalse(fan.cycle(previous, True))
+        self.assertFalse(fan.cycle(previous, True, rpm_error=""))
         self.assertEqual(write.call_args_list, [call(fan.CPU, 255), call(fan.GPU, 217)])
         write.reset_mock()
-        fan.cycle({}, False)
+        fan.cycle({}, False, rpm_error="")
         write.assert_not_called()
 
     @patch.object(fan, "write", side_effect=[OSError("ipmi"), None])
@@ -103,13 +103,58 @@ class FanTests(unittest.TestCase):
         previous = {}
         with patch.object(fan.time, "monotonic", side_effect=[0, 0, 1, 1, 30, 30]):
             for _ in range(3):
-                self.assertTrue(fan.cycle(previous, True))
+                self.assertTrue(fan.cycle(previous, True, rpm_error=""))
         self.assertEqual(write.call_args_list, [call(fan.CPU, 64), call(fan.GPU, 64)] * 2)
 
     @patch.object(fan, "write")
     @patch.object(fan, "cycle", side_effect=OSError("IPMI"))
     @patch.object(fan.signal, "signal")
     def test_start_and_exception_request_full_speed(self, signal, cycle, write):
-        with patch("sys.argv", ["cooling", "auto"]), self.assertRaises(OSError):
+        with patch("sys.argv", ["cooling", "auto"]), patch.object(fan.threading.Thread, "start"), self.assertRaises(OSError):
             fan.main()
         self.assertEqual(write.call_args_list, [call(fan.CPU, 255), call(fan.GPU, 255)] * 2)
+
+
+SDR = """FAN1             | 41h | ok  | 29.1 | 750 RPM
+FAN2             | 42h | ok  | 29.2 | 750 RPM
+FAN3             | 43h | ok  | 29.3 | 1050 RPM
+FAN4             | 44h | ns  | 29.4 | No Reading
+FAN5             | 45h | ok  | 29.5 | 900 RPM
+FAN6             | 46h | ns  | 29.6 | No Reading
+FANA             | 47h | ok  | 29.7 | 975 RPM
+FANB             | 48h | ns  | 29.8 | No Reading"""
+
+
+class TachometerTests(unittest.TestCase):
+    def test_real_sdr(self):
+        self.assertEqual(fan.parse_rpm(SDR), dict(FAN1=750, FAN2=750, FAN3=1050, FAN5=900, FANA=975))
+
+    def test_missing_zero_invalid_duplicate(self):
+        for bad in ("", SDR.replace("FANA", "FAN7"), SDR.replace("750 RPM", "0 RPM"),
+                    SDR.replace("975 RPM", "No Reading"), SDR.replace("ok", "cr"), SDR + "\n" + SDR):
+            with self.assertRaises(ValueError):
+                fan.parse_rpm(bad)
+
+    @patch.object(fan, "read_rpm")
+    def test_timeout_recovery_stale(self, read):
+        ok = fan.parse_rpm(SDR)
+        read.side_effect = [ok, subprocess.TimeoutExpired("ipmitool", 3), ok, ok]
+        tach = fan.Tachometers()
+        self.assertTrue(tach.problem())
+        tach.check()
+        self.assertFalse(tach.problem())
+        with self.assertLogs(level="ERROR"):
+            tach.check()
+        self.assertTrue(tach.problem())
+        tach.check()
+        self.assertTrue(tach.problem())
+        tach.check()
+        self.assertFalse(tach.problem())
+        with patch.object(fan.time, "monotonic", return_value=tach.sample[0]+11):
+            self.assertTrue(tach.problem())
+
+    @patch.object(fan, "write")
+    @patch.object(fan, "measure", return_value=(64, (18000,), ""))
+    def test_both_zones_on_fault(self, measure, write):
+        self.assertFalse(fan.cycle({}, True, rpm_error="FAN3: 0 RPM"))
+        self.assertEqual(write.call_args_list, [call(fan.CPU, 255), call(fan.GPU, 255)])

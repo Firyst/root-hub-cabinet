@@ -11,6 +11,7 @@ import signal
 import socket
 import struct
 import subprocess
+import threading
 import time
 
 HOST = "192.168.100.1"
@@ -140,6 +141,73 @@ def poll():
         return decode(secret, nonce, reply)
 
 
+REQUIRED_FANS = ("FAN1", "FAN2", "FAN3", "FAN5", "FANA")
+
+
+def parse_rpm(output):
+    readings = {}
+    for line in output.splitlines():
+        fields = [field.strip() for field in line.split("|")]
+        name = fields[0]
+        if name not in REQUIRED_FANS:
+            continue
+        require(name not in readings, f"{name}: duplicate sensor")
+        require(len(fields) == 5 and fields[2].lower() == "ok", f"{name}: {line.strip()}")
+        match = re.fullmatch(r"([0-9]+)(?:\.0+)?\s+RPM", fields[4], re.I)
+        require(match and int(match[1]) > 0, f"{name}: {fields[4]}")
+        readings[name] = int(match[1])
+    missing = set(REQUIRED_FANS) - readings.keys()
+    require(not missing, "missing RPM: " + ", ".join(sorted(missing)))
+    return readings
+
+
+def read_rpm():
+    result = subprocess.run(
+        ["/usr/bin/ipmitool", "-I", "open", "sdr", "type", "Fan"],
+        check=True, timeout=3, capture_output=True, text=True, env={"LC_ALL": "C"},
+        stdin=subprocess.DEVNULL,
+    )
+    return parse_rpm(result.stdout)
+
+
+class Tachometers:
+    """Read SDR separately so a slow BMC does not stall the thermal loop."""
+
+    def __init__(self):
+        self.sample = (0, "waiting for RPM")
+        self.recovering = False
+        self.last_log = None
+
+    def check(self):
+        try:
+            readings = read_rpm()
+        except ERRORS as exc:
+            error = str(exc) or type(exc).__name__
+            if error != self.sample[1]:
+                logging.error("RPM unavailable: %s", error)
+            self.recovering = True
+        else:
+            now = time.monotonic()
+            if self.last_log is None or self.sample[1] or now - self.last_log >= 60:
+                logging.info("RPM %s", " ".join(f"{name}={readings[name]}" for name in REQUIRED_FANS))
+                self.last_log = now
+            error = "confirming RPM recovery" if self.recovering else ""
+            self.recovering = False
+        self.sample = time.monotonic(), error
+
+    def problem(self):
+        stamp, error = self.sample
+        if not error and time.monotonic() - stamp >= 10:
+            return "stale RPM"
+        return error
+
+    def run(self):
+        while True:
+            start = time.monotonic()
+            self.check()
+            time.sleep(max(0, 5 - (time.monotonic() - start)))
+
+
 def write(zone, duty):
     require(zone in NAMES and type(duty) is int and 0 <= duty <= 255, "invalid PWM command")
     subprocess.run(["/usr/bin/ipmitool", "-I", "open", "raw", "0x30", "0x91", "0x5a", "0x03",
@@ -166,10 +234,13 @@ def measure(zone):
         return 255, (), str(error) or type(error).__name__
 
 
-def cycle(previous, control, verbose=False):
+def cycle(previous, control, verbose=False, *, rpm_error):
     healthy = True
     for zone, label in NAMES.items():
         duty, values, error = measure(zone)
+        if rpm_error:
+            duty = 255
+            error = "; ".join(filter(None, (rpm_error, error)))
         healthy &= not error
         now = time.monotonic()
         old, last, problem = previous.get(zone, (None, 0, None))
@@ -209,8 +280,10 @@ def main():
         return
     if mode == "serve":
         return serve()
+    tach = Tachometers()
     if mode == "check":
-        raise SystemExit(0 if cycle({}, False, True) else 1)
+        tach.check()
+        raise SystemExit(0 if cycle({}, False, True, rpm_error=tach.problem()) else 1)
     if mode == "full":
         return full_speed()
     control = mode == "auto"
@@ -220,9 +293,10 @@ def main():
         full_speed()
     previous = {}
     try:
+        threading.Thread(target=tach.run, daemon=True).start()
         while True:
             started = time.monotonic()
-            cycle(previous, control)
+            cycle(previous, control, rpm_error=tach.problem())
             watchdog()
             time.sleep(max(0, 1 - (time.monotonic() - started)))
     finally:
