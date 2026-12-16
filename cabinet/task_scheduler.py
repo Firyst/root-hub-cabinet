@@ -179,6 +179,8 @@ def resources_fit(job, attempts, metrics):
 
 
 def preempt_for(job, attempts, metrics, devices, now):
+    if any(a.runtime != TaskAttempt.Runtime.MOCK for a in attempts):
+        return False
     if job.priority != Priority.URGENT or not job.gpu_count:
         return False
     still_running = [attempt for attempt in attempts if not attempt.stop_reason]
@@ -207,14 +209,14 @@ def schedule(worker_id, now, metrics, devices, cpu_threshold, ports, *, runtime=
     queued = list(TaskJob.objects.filter(state=State.QUEUED).order_by("priority", "created_at", "pk"))
     for job in queued:
         if runtime != TaskAttempt.Runtime.MOCK:
-            if job.gpu_count or job.container_port is not None:
+            if (job.gpu_count and runtime != TaskAttempt.Runtime.COMPUTE) or job.container_port is not None:
                 wait_for(job, "Для задачи нужен воркер с GPU или поддержкой проброса портов.")
                 continue
             if job.volume_links.exclude(volume__on_compute=runtime == TaskAttempt.Runtime.COMPUTE).exists():
                 wait_for(job, "Выбранные тома недоступны на этом исполнителе.")
                 continue
             if not is_local_image(job.image_id):
-                wait_for(job, "Для CPU-воркера нужен зарегистрированный локальный образ.")
+                wait_for(job, "Для воркера нужен зарегистрированный локальный образ.")
                 continue
         elif is_local_image(job.image_id):
             wait_for(job, "Для задачи нужен реальный CPU-воркер.")

@@ -141,7 +141,8 @@ def claim_cpu(worker_id, runtime, metrics, threshold):
     if active.exclude(runtime=runtime).exists():
         return False
     active.update(worker_id=worker_id)
-    schedule(worker_id, now, metrics, [], threshold, (), runtime=runtime)
+    devices = metrics.get("gpu_devices", []) if runtime == TaskAttempt.Runtime.COMPUTE else []
+    schedule(worker_id, now, metrics, devices, threshold, (), runtime=runtime)
     node.worker_id = worker_id
     node.lease_until = now + CPU_LEASE
     node.updated_at = now

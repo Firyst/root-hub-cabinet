@@ -37,7 +37,7 @@ def history_bars(history, now, device=None):
     return bars
 
 
-def compute_panels(now):
+def compute_panels(now, occupied=None):
     nodes = ComputeNode.objects.in_bulk(settings.COMPUTE_TOKENS.keys())
     for name in sorted(settings.COMPUTE_TOKENS):
         node = nodes.get(name)
@@ -53,7 +53,7 @@ def compute_panels(now):
                             metrics["ram_total_mib"] / 1024),
             "system": disks.get("system"), "bulk": disks.get("bulk"),
             "cpu_history": history_bars(node.history, now),
-            "cards": [{**card, "bars": history_bars(node.history, now, card["id"])}
+            "cards": [{**card, "attempt": (occupied or {}).get(card["id"]), "bars": history_bars(node.history, now, card["id"])}
                       for card in metrics["gpus"]],
         }
 
@@ -72,7 +72,7 @@ def dashboard(owner):
     quota = quota_status(owner.pk, now)
     quota.update({key + "_hours": quota[key] / 3600 for key in ("limit", "used", "reserved", "available")})
     return {
-        "compute": list(compute_panels(now)), "node": node, "metrics": metrics, "fresh": fresh, "gpus": gpus, "quota": quota,
+        "compute": list(compute_panels(now, occupied)), "node": node, "metrics": metrics, "fresh": fresh, "gpus": gpus, "quota": quota,
         "ram": capacity((metrics["ram_total_mib"] - metrics["ram_free_mib"]) / 1024, metrics["ram_total_mib"] / 1024)
         if metrics else None,
         "disks": [(disk["name"], capacity(disk["used_gib"], disk["total_gib"])) for disk in metrics.get("disks", ())],

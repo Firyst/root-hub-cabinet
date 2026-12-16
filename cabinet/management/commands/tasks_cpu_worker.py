@@ -18,7 +18,7 @@ def get_engine(name):
 
 
 class Command(BaseCommand):
-    help = "Запускает CPU-задачи из предварительно зарегистрированных образов."
+    help = "Запускает задачи из предварительно зарегистрированных образов."
 
     def add_arguments(self, parser):
         parser.add_argument("--engine", choices=ENGINES, default=TaskAttempt.Runtime.DOCKER)
@@ -44,7 +44,7 @@ class Command(BaseCommand):
                 try:
                     remote = engine.name == "compute"
                     if remote and not options["once"] and not (
-                        TaskJob.objects.filter(state="queued", gpu_count=0, container_port=None,
+                        TaskJob.objects.filter(state="queued", container_port=None,
                                                image_id__startswith="sha256:").exists()
                         or TaskAttempt.objects.filter(runtime=engine.name, runtime_removed_at__isnull=True).exists()
                     ):

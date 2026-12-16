@@ -50,7 +50,7 @@ class ComputeEngine(ContainerEngine):
         if len(mounts) > 128:
             raise InvalidContainer("Слишком много томов.")
         result = self.request("create", id=str(attempt.pk), image=job.image_id, argv=job.argv,
-                              cpu=job.vcpus, ram=job.ram_mib, mounts=mounts,
+                              cards=attempt.gpu_ids, cpu=job.vcpus, ram=job.ram_mib, mounts=mounts,
                               seconds=max(1, int((attempt.deadline-timezone.now()).total_seconds())))
         if result["returncode"]:
             existing = self.inspect(attempt)

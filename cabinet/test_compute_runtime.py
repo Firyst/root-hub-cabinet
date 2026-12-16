@@ -63,3 +63,71 @@ class ComputeTests(TestCase):
                         mounts=[(storage, uid, False)], ram=256, cpu=1, seconds=60, argv=[]))
                     self.assertNotEqual(reply["returncode"], 0)
             run.assert_not_called()
+
+    def test_two_parallel_cards_and_waiter_after_cancel(self):
+        from .task_models import TaskQuota
+        from .task_scheduler import cancel_job, finish_attempt
+        from django.utils import timezone
+
+        TaskQuota.objects.create(owner=self.user, monthly_gpu_hours=10)
+        self.metrics["gpu_devices"] = list(runtime.CARDS)
+        jobs = [TaskJob.objects.create(owner=self.user, environment=self.env, image_id=self.env.image_id,
+                                       gpu_count=1) for _ in range(3)]
+        worker = uuid4()
+
+        def tick():
+            self.assertTrue(claim_cpu(worker, "compute", self.metrics, 0.7))
+
+        tick()
+        a, b = (job.attempts.get() for job in jobs[:2])
+        self.assertEqual(a.gpu_ids + b.gpu_ids, list(runtime.CARDS))
+        self.assertFalse(jobs[2].attempts.exists())
+        cancel_job(a.job_id)
+        tick()
+        self.assertFalse(jobs[2].attempts.exists())
+        finish_attempt(a, timezone.now(), TaskJob.State.CANCELLED, "cancel", 137)
+        tick()
+        self.assertEqual(jobs[2].attempts.get().gpu_ids, a.gpu_ids)
+        self.assertEqual(jobs[1].attempts.count(), 1)
+
+    def test_dual_card_job_needs_quota_and_both_cards(self):
+        from .task_models import TaskQuota
+        self.job.gpu_count = 2
+        self.job.save()
+        worker = uuid4()
+        self.metrics["gpu_devices"] = list(runtime.CARDS)
+        claim_cpu(worker, "compute", self.metrics, 0.7)
+        self.assertFalse(self.job.attempts.exists())
+        TaskQuota.objects.create(owner=self.user, monthly_gpu_hours=3)
+        self.metrics["gpu_devices"] = list(runtime.CARDS[:1])
+        claim_cpu(worker, "compute", self.metrics, 0.7)
+        self.assertFalse(self.job.attempts.exists())
+        self.metrics["gpu_devices"] = list(runtime.CARDS)
+        claim_cpu(worker, "compute", self.metrics, 0.7)
+        self.assertEqual(self.job.attempts.get().gpu_ids, list(runtime.CARDS))
+
+    def test_launcher_rejects_invalid_parameters(self):
+        from compute import gpu_start
+        req = dict(id=str(uuid4()), cards=[runtime.CARDS[0]], cpu=2, ram=2048, seconds=60)
+        with patch.object(gpu_start, "render", return_value="/dev/dri/renderD128"), \
+                patch.object(gpu_start, "cool"), patch.object(gpu_start.subprocess, "run") as run:
+            for bad in [dict(cards=[]), dict(cards=req["cards"]*2), dict(cpu=True),
+                        dict(ram=100000), dict(seconds=-1), dict(id="other")]:
+                with self.assertRaises(ValueError):
+                    gpu_start.launch(req | bad)
+            run.assert_not_called()
+        with self.assertRaises(ValueError):
+            gpu_start.render("../../etc")
+
+    def test_gpu_start_never_falls_back_to_unrestricted_start(self):
+        import json
+        spec = json.dumps(dict(cards=[runtime.CARDS[0]], cpu=2, ram=2048, seconds=60))
+        uid = str(uuid4())
+        labels = {runtime.LABEL: uid, runtime.GPU_LABEL: spec}
+        info = dict(returncode=0, stdout=json.dumps([{"Config": {"Labels": labels}}]))
+        with patch.object(runtime, "run", side_effect=[info, dict(returncode=0, stdout="configured")]) as run, \
+                patch.object(runtime.subprocess, "run") as sudo:
+            sudo.return_value.returncode = 1
+            self.assertNotEqual(runtime.execute(dict(action="start", id=uid))["returncode"], 0)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(sudo.call_args.args[0], ["/usr/bin/sudo", "-n", runtime.GPU_HELPER])

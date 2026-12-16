@@ -39,7 +39,9 @@
     <h2>Видеокарты</h2>
     {% for gpu in host.cards %}
     <article class="cabinet-section task-gpu compute-gpu">
-        <div><h3>{{ gpu.name }}</h3><small>PCI {{ gpu.id }}</small></div>
+        <div><h3>{{ gpu.name }}</h3><small>PCI {{ gpu.id }}</small>
+            {% if gpu.attempt %}<strong>{{ gpu.attempt.job.name }}</strong>
+                <small>{{ gpu.attempt.job.owner.username }} · {{ gpu.attempt.started_at|timesince }}</small>{% endif %}</div>
         <div><small>Загрузка</small><strong>{{ gpu.usage|floatformat:0|default:"—" }}%</strong>
             {% include "cabinet/compute_bars.html" with bars=gpu.bars only %}</div>
         <div><small>VRAM, МиБ</small><strong>{{ gpu.used_mib|floatformat:0|default:"—" }} / {{ gpu.total_mib|floatformat:0|default:"—" }}</strong>
