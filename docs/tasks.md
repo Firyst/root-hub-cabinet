@@ -158,3 +158,5 @@ Mock не запускает Docker, ROCm и пользовательский к
 ```bash
 DJANGO_USE_SQLITE=1 python manage.py test cabinet.test_task_scheduler cabinet.test_task_views cabinet.test_task_worker_api cabinet.test_task_volumes
 ```
+
+[ТЗ на вычислительные ноды и дальнейшие этапы](compute.md)
