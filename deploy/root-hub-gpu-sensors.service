@@ -1,0 +1,22 @@
+[Unit]
+Description=Root Hub GPU temperature responder
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+DynamicUser=yes
+LoadCredential=cooling.key:/etc/root-hub/cooling.key
+ExecStart=/usr/bin/python3 -I /opt/root-hub/cooling.py serve
+Restart=always
+RestartSec=3
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET
+
+[Install]
+WantedBy=multi-user.target

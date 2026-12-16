@@ -1,0 +1,25 @@
+[Unit]
+Description=Root Hub CPU and GPU fan control via local IPMI
+After=systemd-modules-load.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /opt/root-hub/cooling.py auto
+ExecStopPost=/usr/bin/python3 -I /opt/root-hub/cooling.py full
+WatchdogSec=10s
+WatchdogSignal=SIGKILL
+Restart=always
+RestartSec=2
+TimeoutStopSec=8
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+DevicePolicy=closed
+DeviceAllow=/dev/ipmi0 rw
+
+[Install]
+WantedBy=multi-user.target

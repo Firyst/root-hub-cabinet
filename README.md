@@ -199,3 +199,5 @@ python manage.py inference_worker
 [Установка агента NGINX и настройка доменов ВМ](docs/routes.md)
 
 [Установка мониторинга SMART и ZFS на гипервизоре](docs/storage.md)
+
+[Две зоны охлаждения server3 и проверка без записи в IPMI](docs/cooling.md)
