@@ -25,10 +25,14 @@ PY
 .venv/bin/python manage.py check --database default
 psql --no-password --set ON_ERROR_STOP=1 --command "SELECT 1" >/dev/null
 
+if [[ ! -f /etc/systemd/system/root-hub-imports.service ]]; then
+    echo 'Run ./deploy/setup.sh first to install the imports service.' >&2
+    exit 1
+fi
 backup_dir="$PWD/.secrets/backups"
 mkdir -p "$backup_dir"
 # Stop new web requests before taking the existing provisioning worker down.
-sudo systemctl stop root-hub-cabinet.service root-hub-provision.service
+sudo systemctl stop root-hub-cabinet.service root-hub-provision.service root-hub-imports.service
 backup_file="$(mktemp "$backup_dir/cabinet-$(date +%Y%m%d-%H%M%S)-XXXXXX.dump")"
 if ! pg_dump --no-password --format=custom --file="$backup_file"; then
     rm -f -- "$backup_file"
@@ -39,5 +43,5 @@ echo "Database backup: $backup_file"
 
 .venv/bin/python manage.py migrate --noinput
 .venv/bin/python manage.py collectstatic --noinput
-sudo systemctl enable --now root-hub-cabinet.service root-hub-provision.service
-sudo systemctl --no-pager status root-hub-cabinet.service root-hub-provision.service
+sudo systemctl enable --now root-hub-cabinet.service root-hub-provision.service root-hub-imports.service
+sudo systemctl --no-pager status root-hub-cabinet.service root-hub-provision.service root-hub-imports.service

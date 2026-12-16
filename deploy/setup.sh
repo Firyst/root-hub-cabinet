@@ -30,7 +30,7 @@ fi
 
 temp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$temp_dir"' EXIT
-for service in root-hub-cabinet root-hub-provision; do
+for service in root-hub-cabinet root-hub-provision root-hub-imports; do
     sed -e "s|@APP_HOME@|$app_home|g" -e "s|@APP_USER@|$app_user|g" \
         "deploy/$service.service" > "$temp_dir/$service.service"
     sudo install -m 0644 "$temp_dir/$service.service" "/etc/systemd/system/$service.service"
