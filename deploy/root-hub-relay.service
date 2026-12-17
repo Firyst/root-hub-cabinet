@@ -1,0 +1,15 @@
+[Unit]
+Description=Root Hub task TCP relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=rh-worker
+ExecStart=/usr/bin/python3 -I /opt/root-hub/relay.py
+Restart=always
+RestartSec=3
+MemoryMax=256M
+LimitNOFILE=2048
+
+[Install]
+WantedBy=multi-user.target
