@@ -1,38 +1,21 @@
-import re
 import shlex
 
 from django import forms
+from django.db import transaction
 from django.db.models import Q
 
-from .task_models import BASE_IMAGE, TaskEnvironment, TaskJob, TaskQuota, TaskVolume
+from compute.build import PYTHON, recipe
+
+from .task_models import BASE_IMAGE, TaskEnvironment, TaskJob, TaskQuota, TaskScript, TaskVolume
 from .task_volumes import save_job_with_volumes, visible_volumes
-
-
-def validate_dockerfile(source):
-    # Keep the mock contract explicit. Each stage starts from Ubuntu or an
-    # earlier stage, and every recipe uses a literal FROM instead of build args.
-    aliases = set()
-    found = False
-    for line in re.sub(r"\\[ \t]*\r?\n", " ", source).splitlines():
-        parts = line.split()
-        if not parts or parts[0].upper() != "FROM":
-            continue
-        found = True
-        parts = parts[1:]
-        if parts and parts[0] == "--platform=linux/amd64":
-            parts = parts[1:]
-        if len(parts) not in (1, 3) or parts[0] not in {BASE_IMAGE, *aliases}:
-            raise forms.ValidationError(f"Каждый FROM должен указывать {BASE_IMAGE} или предыдущий этап.")
-        if len(parts) == 3:
-            if parts[1].upper() != "AS" or not re.fullmatch(r"[A-Za-z0-9_.-]+", parts[2]):
-                raise forms.ValidationError("Не удалось прочитать имя этапа Dockerfile.")
-            aliases.add(parts[2])
-    if not found:
-        raise forms.ValidationError(f"Dockerfile должен содержать FROM {BASE_IMAGE}.")
 
 
 class TaskEnvironmentForm(forms.Form):
     name = forms.CharField(label="Название окружения", max_length=100)
+    base_image = forms.ChoiceField(label="Базовый образ", required=False, initial=PYTHON, choices=[
+        (PYTHON, "Python 3.12 · slim"), ("ubuntu:26.04", "Ubuntu 26.04"),
+        ("localhost/rh-torch:rocm62", "PyTorch 2.5.1 · ROCm 6.2"),
+    ])
     source_type = forms.ChoiceField(label="Формат", choices=TaskEnvironment.Source.choices)
     recipe = forms.FileField(label="Файл сборки", help_text="Текстовый файл UTF-8 до 64 КиБ.")
 
@@ -50,17 +33,19 @@ class TaskEnvironmentForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        if cleaned.get("source_type") == TaskEnvironment.Source.DOCKERFILE and "recipe" in cleaned:
+        if "source_type" in cleaned and "recipe" in cleaned:
+            base = cleaned.get("base_image") or (PYTHON if cleaned["source_type"] == "requirements" else BASE_IMAGE)
+            cleaned["base_image"] = base
             try:
-                validate_dockerfile(cleaned["recipe"])
-            except forms.ValidationError as error:
-                self.add_error("recipe", error)
+                recipe(base, cleaned["source_type"], cleaned["recipe"])
+            except ValueError as error:
+                self.add_error("recipe", str(error))
         return cleaned
 
     def save(self, owner):
         return TaskEnvironment.objects.create(
             owner=owner, name=self.cleaned_data["name"], source_type=self.cleaned_data["source_type"],
-            source=self.cleaned_data["recipe"],
+            source=self.cleaned_data["recipe"], base_image=self.cleaned_data["base_image"],
         )
 
 
@@ -71,9 +56,11 @@ class VolumeChoices(forms.ModelMultipleChoiceField):
 
 class TaskJobForm(forms.ModelForm):
     gpu_count = forms.TypedChoiceField(label="Число GPU", choices=[(count, count) for count in range(3)], coerce=int, initial=0)
+    script = forms.FileField(label="Скрипт или проект", required=False,
+        help_text="Необязательно. Файл .py, .sh или Python ZIP с __main__.py в корне, до 4 МиБ.")
     command = forms.CharField(
         label="Команда и аргументы", required=False, max_length=4096,
-        help_text="Пустое поле использует команду из образа.",
+        help_text="Со скриптом укажи только аргументы. Без скрипта оставь пустым для команды из образа.",
     )
     volumes = VolumeChoices(
         label="Тома", queryset=TaskVolume.objects.none(), required=False, widget=forms.CheckboxSelectMultiple,
@@ -83,7 +70,7 @@ class TaskJobForm(forms.ModelForm):
     class Meta:
         model = TaskJob
         fields = ("name", "environment", "gpu_count", "vcpus", "ram_mib", "max_minutes", "priority", "resumable",
-                  "command", "volumes", "container_port", "protocol")
+                  "script", "command", "volumes", "container_port", "protocol")
         labels = {
             "name": "Название", "environment": "Окружение", "vcpus": "Лимит vCPU", "ram_mib": "Лимит RAM, МиБ",
             "max_minutes": "Максимальное время попытки, мин", "priority": "Приоритет",
@@ -103,19 +90,60 @@ class TaskJobForm(forms.ModelForm):
                 choice for choice in TaskJob.Priority.choices if choice[0] != TaskJob.Priority.URGENT
             ]
 
+    def clean_script(self):
+        upload = self.cleaned_data["script"]
+        if not upload:
+            return None
+        ext = upload.name.lower().split(".")[-1]
+        if ext not in ("py", "sh", "zip") or "." not in upload.name or upload.size > 4 * 1024**2:
+            raise forms.ValidationError("Выбери .py, .sh или .zip до 4 МиБ.")
+        raw = upload.read()
+        if ext == "zip":
+            if not raw.startswith(b"PK\x03\x04"):
+                raise forms.ValidationError("Нужен ZIP с __main__.py.")
+        else:
+            try:
+                raw.decode("utf-8")
+            except UnicodeError:
+                raise forms.ValidationError("Сохрани скрипт в UTF-8.")
+            if b"\0" in raw:
+                raise forms.ValidationError("Нужен текстовый скрипт.")
+        return {"name": upload.name, "ext": ext, "data": raw}
+
+    def clean(self):
+        cleaned = super().clean()
+        script = cleaned.get("script")
+        env = cleaned.get("environment")
+        if script and env and script["ext"] != "sh":
+            if env.owner_id and env.base_image == BASE_IMAGE and env.source:
+                self.add_error("script", "Для Python выбери окружение с Python или PyTorch.")
+        return cleaned
+
     def clean_command(self):
         try:
             return shlex.split(self.cleaned_data["command"])
         except ValueError as error:
             raise forms.ValidationError("Проверьте кавычки в команде.") from error
 
+    @transaction.atomic
     def save(self):
         job = super().save(commit=False)
+        current = TaskEnvironment.objects.select_for_update().filter(pk=job.environment_id, state="ready").first()
+        if not current or current.image_id != job.environment.image_id:
+            raise forms.ValidationError("Окружение изменилось. Обнови страницу.")
         job.owner = self.owner
         job.image_id = job.environment.image_id
         job.argv = self.cleaned_data["command"]
+        script = self.cleaned_data.get("script")
+        if script:
+            content = script["data"]
+            job.assets = [{"name": script["name"], "ext": script["ext"]}]
+            runner = ["/bin/sh"] if script["ext"] == "sh" else ["python", "-u"]
+            job.argv = runner + ["/rh-script." + script["ext"], *job.argv]
         volume_ids = {volume.pk for volume in self.cleaned_data["volumes"]}
         save_job_with_volumes(job, volume_ids)
+        if script:
+            TaskScript.objects.create(job=job, content=content)
         return job
 
 

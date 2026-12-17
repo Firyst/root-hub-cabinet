@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 import subprocess
@@ -49,8 +50,11 @@ class ComputeEngine(ContainerEngine):
             mounts.append((volume.storage, str(volume.pk), link.read_only or volume.owner_id != job.owner_id))
         if len(mounts) > 128:
             raise InvalidContainer("Слишком много томов.")
+        script = None
+        if job.assets:
+            script = dict(job.assets[0], data=base64.b64encode(job.script.content).decode())
         result = self.request("create", id=str(attempt.pk), image=job.image_id, argv=job.argv,
-                              cards=attempt.gpu_ids, cpu=job.vcpus, ram=job.ram_mib, mounts=mounts,
+                              script=script, cards=attempt.gpu_ids, cpu=job.vcpus, ram=job.ram_mib, mounts=mounts,
                               seconds=max(1, int((attempt.deadline-timezone.now()).total_seconds())))
         if result["returncode"]:
             existing = self.inspect(attempt)

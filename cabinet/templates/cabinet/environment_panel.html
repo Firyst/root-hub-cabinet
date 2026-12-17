@@ -1,0 +1,32 @@
+<h2>Мои окружения</h2>
+{% for env in environments %}
+    <article class="task-queue-item"{% if env.state == 'pending' or env.state == 'building' or env.state == 'deleting' %} data-build-pending{% endif %}>
+        <strong>{{ env.name }}</strong>
+        <small>{{ env.base_image }} · {{ env.get_source_type_display }} · {{ env.get_state_display }}</small>
+        {% if env.build_log %}
+            <details data-task-attempt="{{ env.pk }}">
+                <summary>Журнал сборки</summary>
+                <pre class="task-log">{{ env.build_log }}</pre>
+            </details>
+        {% endif %}
+        {% if env.state == 'ready' or env.state == 'failed' %}
+            <div class="management-actions">
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="environment" value="{{ env.pk }}">
+                    <button class="hero-button hero-button-secondary" name="action" value="rebuild">{% include 'cabinet/task_icon.html' with icon='environment' only %}<span>Пересобрать</span></button>
+                </form>
+                <details data-task-attempt="delete-{{ env.pk }}">
+                    <summary>Удалить</summary>
+                    <form class="task-stack" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="environment" value="{{ env.pk }}">
+                        <input type="hidden" name="confirm" value="yes">
+                        <p>Удалить образ и рецепт? История задач и тома сохранятся.</p>
+                        <button class="hero-button hero-button-secondary" name="action" value="delete">{% include 'cabinet/task_icon.html' with icon='clear' only %}<span>Подтвердить удаление</span></button>
+                    </form>
+                </details>
+            </div>
+        {% endif %}
+    </article>
+{% empty %}<p>Загруженных окружений пока нет.</p>{% endfor %}

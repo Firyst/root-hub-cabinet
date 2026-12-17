@@ -31,7 +31,7 @@
                 <a href="?path={% if path %}{{ path|urlencode:'' }}/{% endif %}{{ item.name|urlencode:'' }}">{% include 'cabinet/task_icon.html' with icon='folder' only %} {{ item.name }}</a><small>Папка</small>
             {% elif item.kind == "file" %}
                 <a href="?path={{ path|urlencode:'' }}&amp;download={{ item.name|urlencode:'' }}" download>{% include 'cabinet/task_icon.html' with icon='download' only %} {{ item.name }}</a>
-                <small>{{ item.size|filesizeformat }}</small>
+                <small>{{ item.size|filesizeformat }}{% if item.run %}<br><a href="{% url 'cabinet:task-create' %}?run={{ item.run|urlencode:'' }}">Создать задачу</a>{% endif %}</small>
             {% else %}<span>{{ item.name }}</span><small>Ссылка или спецфайл</small>{% endif %}
             {% if owner and not busy %}<button type="button" class="file-remove" data-open="remove" data-name="{{ item.name }}">Удалить</button>{% endif %}
         </div>

@@ -2,13 +2,16 @@ const panel = document.querySelector("[data-task-live]");
 
 if (panel) {
     let lastUpdate = Date.now();
+    const isBusy = () => panel.contains(document.activeElement) &&
+        !(panel.hasAttribute("data-builds") && document.activeElement.matches("summary"));
     const refreshTaskPanel = async () => {
-        if (document.visibilityState !== "hidden" && !panel.contains(document.activeElement)) {
+        if (panel.hasAttribute("data-builds") && !panel.querySelector("[data-build-pending]")) return;
+        if (document.visibilityState !== "hidden" && !isBusy()) {
             try {
                 const response = await fetch(panel.dataset.taskLive, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout?.(8000) });
                 if (response.ok) {
                     const html = await response.text();
-                    if (!panel.contains(document.activeElement)) {
+                    if (!isBusy()) {
                         const attempts = new Map(Array.from(panel.querySelectorAll("[data-task-attempt]"),
                             (item) => [item.dataset.taskAttempt, item.open]));
                         panel.innerHTML = html;

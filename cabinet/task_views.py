@@ -1,8 +1,12 @@
+import shlex
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core import signing
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -11,7 +15,8 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import View
 
 from .task_forms import TaskEnvironmentForm, TaskJobForm
-from .task_models import BASE_IMAGE, ComputeNode, TaskAttempt, TaskEnvironment, TaskJob, TaskNode
+from .task_models import ComputeNode, TaskAttempt, TaskEnvironment, TaskJob, TaskNode
+from .task_volumes import UNFINISHED
 from .task_scheduler import cancel_job, quota_status
 from .views import CabinetView
 
@@ -117,11 +122,21 @@ class TaskCreateView(CabinetView):
 
     def get_context_data(self, **kwargs):
         if "form" not in kwargs:
-            kwargs["form"] = TaskJobForm(owner=self.request.user)
+            initial = {}
+            if "run" in self.request.GET:
+                try:
+                    pk, rel = signing.loads(self.request.GET["run"], salt="volume-script")
+                except signing.BadSignature:
+                    raise Http404
+                volume = get_object_or_404(self.request.user.task_volumes, pk=pk, on_compute=True)
+                runner = ["/bin/sh"] if rel.lower().endswith(".sh") else ["python", "-u"]
+                initial = dict(name=rel.split("/")[-1][:100], volumes=[volume.pk],
+                               command=shlex.join([*runner, volume.mount_path + "/" + rel]))
+            kwargs["form"] = TaskJobForm(owner=self.request.user, initial=initial)
         return super().get_context_data(section="tasks", **kwargs)
 
     def post(self, request):
-        form = TaskJobForm(request.POST, owner=request.user)
+        form = TaskJobForm(request.POST, request.FILES, owner=request.user)
         if form.is_valid():
             try:
                 job = form.save()
@@ -132,23 +147,51 @@ class TaskCreateView(CabinetView):
         return self.render_to_response(self.get_context_data(form=form))
 
 
+@method_decorator(never_cache, name="dispatch")
 class TaskEnvironmentsView(CabinetView):
     template_name = "cabinet/task_environments.html"
+
+    def get_template_names(self):
+        if self.request.GET.get("panel") and self.request.method == "GET":
+            return ["cabinet/environment_panel.html"]
+        return super().get_template_names()
 
     def get_context_data(self, **kwargs):
         if "form" not in kwargs:
             kwargs["form"] = TaskEnvironmentForm()
         return super().get_context_data(
-            section="tasks", base_image=BASE_IMAGE,
-            environments=TaskEnvironment.objects.filter(owner=self.request.user), **kwargs,
+            section="tasks",
+            environments=TaskEnvironment.objects.filter(owner=self.request.user).exclude(state="archived").defer("source"), **kwargs,
         )
 
     def post(self, request):
+        if "action" in request.POST:
+            return self.change_environment(request)
         form = TaskEnvironmentForm(request.POST, request.FILES)
         if form.is_valid():
             form.save(request.user)
             return redirect("cabinet:task-environments")
         return self.render_to_response(self.get_context_data(form=form))
+
+    @transaction.atomic
+    def change_environment(self, request):
+        action = request.POST["action"]
+        try:
+            env = get_object_or_404(TaskEnvironment.objects.select_for_update(), owner=request.user,
+                                    pk=request.POST.get("environment"))
+        except ValidationError:
+            raise Http404
+        if action not in ("delete", "rebuild") or env.state not in ("ready", "failed"):
+            raise Http404
+        if env.taskjob_set.filter(state__in=UNFINISHED).exists():
+            messages.error(request, "Дождись завершения задач с этим окружением.")
+        elif action == "delete" and request.POST.get("confirm") != "yes":
+            messages.error(request, "Подтверди удаление окружения.")
+        else:
+            env.state = "pending" if action == "rebuild" else "deleting"
+            env.build_log = ""
+            env.save(update_fields=("state", "build_log"))
+        return redirect("cabinet:task-environments")
 
 
 @method_decorator(never_cache, name="dispatch")

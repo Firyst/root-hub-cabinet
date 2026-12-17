@@ -15,6 +15,9 @@ class TaskEnvironment(models.Model):
 
     class State(models.TextChoices):
         PENDING = "pending", "Ожидает сборки"
+        BUILDING = "building", "Собирается"
+        DELETING = "deleting", "Удаляется"
+        ARCHIVED = "archived", "Удалено"
         READY = "ready", "Готово"
         FAILED = "failed", "Ошибка сборки"
 
@@ -245,3 +248,8 @@ class VolumeImport(models.Model):
     current = models.PositiveIntegerField(default=0)
     count = models.PositiveIntegerField(default=0)
     error = models.CharField(max_length=300, blank=True)
+
+
+class TaskScript(models.Model):
+    job = models.OneToOneField(TaskJob, primary_key=True, related_name="script", on_delete=models.CASCADE)
+    content = models.BinaryField()

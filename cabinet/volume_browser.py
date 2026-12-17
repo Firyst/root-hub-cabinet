@@ -1,6 +1,7 @@
 from urllib.parse import unquote, urlencode, urlsplit
 
 from django.contrib import messages
+from django.core import signing
 from django.db import transaction
 from django.http import HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect
@@ -72,6 +73,11 @@ class VolumeBrowser(CabinetView):
             messages.error(request, str(error) if isinstance(error, Problem) else "Не удалось открыть файл или папку.")
             return redirect("cabinet:task-volumes")
         busy = owner and (used_by_jobs(volume).exists() or importing(volume))
+        if owner and not busy and volume.on_compute:
+            for item in entries:
+                if item["kind"] == "file" and item["name"].lower().endswith((".py", ".sh", ".zip")):
+                    rel = "/".join([*crumbs, item["name"]])
+                    item["run"] = signing.dumps([str(volume.pk), rel], salt="volume-script")
         return self.render_to_response(self.get_context_data(
             section="tasks", volume=volume, owner=owner, path=path, entries=entries, busy=busy,
             parent=location(volume, "/".join(crumbs[:-1])) if crumbs else None,

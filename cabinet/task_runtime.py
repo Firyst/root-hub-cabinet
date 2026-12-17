@@ -65,6 +65,8 @@ class ContainerEngine:
 
     def create(self, attempt):
         job = attempt.job
+        if job.assets:
+            raise InvalidContainer("Загруженные скрипты запускаются на Compute.")
         args = [
             "create", "--name", container_name(attempt), "--label", f"{ATTEMPT_LABEL}={attempt.pk}",
             "--pull=never", "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
@@ -238,4 +240,6 @@ def remove_finished(engine):
     for attempt in finished.order_by("finished_at")[:20]:
         if engine.inspect(attempt) is not None:
             engine.require("container", "rm", container_name(attempt))
+        elif engine.name == "compute" and attempt.job.assets:
+            engine.request("discard_script", id=str(attempt.pk))
         finished.filter(pk=attempt.pk).update(runtime_removed_at=timezone.now())

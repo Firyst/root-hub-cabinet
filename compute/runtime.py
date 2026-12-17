@@ -1,4 +1,5 @@
 """Forced SSH command for rootless CPU and GPU containers. No caller-provided Podman flags."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -104,7 +105,27 @@ def create(req, name):
         if (storage == "bulk" and not os.path.ismount(root.parent)) or path.resolve() != path or not path.is_dir():
             return dict(returncode=1, stdout="", stderr="Том Compute недоступен.")
         args.extend(["--mount", f"type=bind,source={path},target=/volumes/{uid}" + (",readonly" if readonly else "")])
+    script = req.get("script")
+    if script:
+        ext = script["ext"]
+        check(ext in ("py", "zip", "sh"))
+        raw = base64.b64decode(script["data"], validate=True)
+        check(0 < len(raw) <= 4 * 1024**2)
+        path = script_file(req["id"])
+        path.parent.mkdir(mode=0o700, exist_ok=True)
+        check(path.parent.resolve() == path.parent)
+        if path.exists():
+            check(not path.is_symlink() and path.read_bytes() == raw)
+        else:
+            with path.open("xb") as target:
+                target.write(raw)
+        args.extend(["--mount", f"type=bind,source={path},target=/rh-script.{ext},readonly"])
     return run(*args, image.removeprefix("sha256:"), *argv)
+
+
+def script_file(uid):
+    check(str(UUID(uid)) == uid)
+    return Path.home() / ".rh-task-scripts" / uid
 
 
 def execute(req):
@@ -121,19 +142,25 @@ def execute(req):
         return run("version", "--format", "{{.Client.Version}}")
     check(str(UUID(req["id"])) == req["id"])
     name = PREFIX + req["id"]
+    if action == "discard_script":
+        script_file(req["id"]).unlink(missing_ok=True)
+        return {}
     if action == "create":
         return create(req, name)
     if action == "start":
         return start(req, name)
     commands = {"inspect": ["inspect"], "logs": ["logs", "--tail=200"],
                 "TERM": ["kill", "--signal=TERM"], "KILL": ["kill", "--signal=KILL"], "rm": ["rm"]}
-    return run("container", *commands[action], name)
+    result = run("container", *commands[action], name)
+    if action == "rm" and not result["returncode"]:
+        script_file(req["id"]).unlink(missing_ok=True)
+    return result
 
 
 if __name__ == "__main__":
     os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
     try:
-        request = json.loads(sys.stdin.buffer.readline(65536))
+        request = json.loads(sys.stdin.buffer.readline(6 * 1024**2))
         print(json.dumps(execute(request)))
     except (ValueError, TypeError, KeyError, AttributeError, OSError, subprocess.TimeoutExpired):
         sys.exit("Compute: invalid request or Podman unavailable")

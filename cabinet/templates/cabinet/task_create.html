@@ -10,7 +10,7 @@
                 <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}">{% include 'cabinet/task_icon.html' with icon='storage' only %}<span>Управление хранилищем</span></a>
             </div>
         </div>
-        <form class="management-form management-form--stacked" method="post">
+        <form enctype="multipart/form-data" class="management-form management-form--stacked" method="post">
             {% csrf_token %}
             {% include "cabinet/management_fields.html" with form=form only %}
             <button class="hero-button hero-button-primary" type="submit">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Добавить в очередь</span></button>

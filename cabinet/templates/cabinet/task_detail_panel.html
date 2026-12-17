@@ -14,6 +14,7 @@
     <dl class="node-summary">
         <div><dt>Владелец</dt><dd>{{ job.owner.username }}</dd></div>
         <div><dt>Окружение</dt><dd>{{ job.environment.name }}</dd></div>
+        {% if job.assets.0.ext %}<div><dt>Скрипт</dt><dd>{{ job.assets.0.name }}</dd></div>{% endif %}
         <div><dt>Ресурсы</dt><dd>{{ job.gpu_count }} GPU · {{ job.vcpus }} vCPU · {{ job.ram_mib }} МиБ</dd></div>
     </dl>
     {% if volumes %}

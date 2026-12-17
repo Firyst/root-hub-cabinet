@@ -1,4 +1,6 @@
 {% extends "cabinet/layout.html" %}
+{% load static %}
+{% block scripts %}<script src="{% static 'cabinet/task_live.js' %}" defer></script>{% endblock %}
 {% block title %}Окружения задач{% endblock %}
 {% block content %}
     <div class="node-dashboard">
@@ -7,22 +9,25 @@
                 <h1>Окружения задач</h1>
                 <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К созданию задачи</span></a>
             </div>
-            <p>Общая база <code>{{ base_image }}</code>. Тестовый воркер имитирует сборку.</p>
+            <p>Для requirements.txt выбери Python или PyTorch. Поддерживаются готовые пакеты PyPI, например <code>requests==2.32.5</code>.</p>
+            <details>
+                <summary>Как написать Dockerfile</summary>
+                <p>Первая строка должна совпадать с выбранной базой. Для Ubuntu используй <code>ubuntu:26.04</code>, для PyTorch — <code>localhost/rh-torch:rocm62</code>.</p>
+                <pre class="task-log">FROM python:3.12-slim-bookworm
+RUN pip install requests==2.32.5
+RUN python -c "import requests"
+CMD ["python", "-V"]</pre>
+                <p>Укажи pip install перед другими RUN. Пакеты скачиваются отдельно. Команды RUN выполняются без сети, GPU и томов. COPY, ADD и подключение дисков недоступны.</p>
+            </details>
             <form class="management-form management-form--stacked" method="post" enctype="multipart/form-data">
                 {% csrf_token %}
                 {% include "cabinet/management_fields.html" with form=form only %}
-                <button class="hero-button hero-button-primary" type="submit">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Добавить окружение</span></button>
+                <button class="hero-button hero-button-primary" type="submit">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Собрать окружение</span></button>
             </form>
         </section>
-        <section class="cabinet-section task-stack">
-            <h2>Мои окружения</h2>
-            {% for environment in environments %}
-                <div class="task-queue-item">
-                    <strong>{{ environment.name }}</strong>
-                    <small>{{ environment.get_source_type_display }} · {{ environment.get_state_display }}</small>
-                    {% if environment.build_log %}<small>{{ environment.build_log }}</small>{% endif %}
-                </div>
-            {% empty %}<p>Загруженных окружений пока нет.</p>{% endfor %}
+        {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+        <section class="cabinet-section task-stack" data-builds data-task-live="?panel=1">
+            {% include "cabinet/environment_panel.html" %}
         </section>
     </div>
 {% endblock %}

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -61,6 +62,8 @@ class MockConfig:
 
 
 def build_environment(config):
+    if settings.VOLUME_COMPUTE_HOST:
+        return
     environment = TaskEnvironment.objects.filter(state=TaskEnvironment.State.PENDING).order_by("created_at").first()
     if environment is None:
         return
