@@ -44,12 +44,17 @@ class ComputeTests(TestCase):
                    ram=256, cpu=1, seconds=60, argv=["--privileged"])
         with patch.object(runtime, "run") as run:
             for invalid in [dict(image="--privileged"), dict(id="../etc"), dict(cpu=15),
+                            dict(job_id="bad", attempt=1), dict(job_id=str(uuid4()), attempt=True),
                             dict(mounts=[("bulk", "../etc", False)]), dict(action="exec")]:
                 with self.assertRaises((ValueError, KeyError)):
                     runtime.execute(req | invalid)
             run.assert_not_called()
-            runtime.execute(req)
+            runtime.execute(req | dict(job_id=str(self.job.pk), attempt=2))
             args = run.call_args.args
+            self.assertIn("RH_JOB_ID=" + str(self.job.pk), args)
+            self.assertIn("RH_RESUMED=1", args)
+            self.assertIn("RH_ATTEMPT=2", args)
+            self.assertEqual(args[args.index("--timeout")+1], "105")
             self.assertIn("--network=pasta:-4,--no-map-gw", args)
             self.assertEqual(args[-2:], ("a"*64, "--privileged"))
 

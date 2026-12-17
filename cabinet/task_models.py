@@ -197,6 +197,8 @@ class TaskAttempt(models.Model):
     worker_id = models.UUIDField()
     container_id = models.CharField(max_length=100)
     runtime = models.CharField(max_length=8, choices=Runtime.choices, default=Runtime.MOCK)
+    compute_boot_id = models.CharField(max_length=36, blank=True)
+    last_seen_at = models.DateTimeField(null=True)
     runtime_stop_sent_at = models.DateTimeField(null=True)
     runtime_removed_at = models.DateTimeField(null=True)
     gpu_ids = models.JSONField(default=list)

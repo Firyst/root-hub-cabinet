@@ -15,7 +15,7 @@ from .task_scheduler import State, Stop, finish_attempt, lock_node, record_log, 
 from .task_volumes import volume_path
 
 ATTEMPT_LABEL = "org.roothub.task.attempt"
-STOP_GRACE = timedelta(seconds=5)
+STOP_GRACE = timedelta(seconds=30)
 CPU_LEASE = timedelta(seconds=45)
 
 
@@ -144,7 +144,10 @@ def claim_cpu(worker_id, runtime, metrics, threshold):
         return False
     active.update(worker_id=worker_id)
     devices = metrics.get("gpu_devices", []) if runtime == TaskAttempt.Runtime.COMPUTE else []
-    schedule(worker_id, now, metrics, devices, threshold, (), runtime=runtime)
+    boot_id = metrics.get("boot_id") if runtime == TaskAttempt.Runtime.COMPUTE else None
+    # Reconcile the previous boot before admitting new work or selecting victims.
+    if not boot_id or not active.exclude(compute_boot_id__in=("", boot_id)).exists():
+        schedule(worker_id, now, metrics, devices, threshold, (), runtime=runtime)
     node.worker_id = worker_id
     node.lease_until = now + CPU_LEASE
     node.updated_at = now
@@ -153,8 +156,15 @@ def claim_cpu(worker_id, runtime, metrics, threshold):
     return True
 
 
-def observe_attempt(engine, attempt, now):
+def observe_attempt(engine, attempt, now, rebooted=False):
     container = engine.inspect(attempt)
+    status = container["State"]["Status"] if container else None
+    if rebooted and status in (None, "created", "configured", "stopped", "exited", "dead"):
+        if attempt.stop_reason in (Stop.CANCEL, Stop.TIMEOUT):
+            return stopped_result(attempt)
+        if attempt.job.resumable and not attempt.job.ssh_login:
+            return State.QUEUED, "Compute перезагружен. Задача возвращена в очередь.", None
+        return State.INTERRUPTED, "Compute перезагружен.", None
     if container is None:
         if attempt.container_id:
             return State.INTERRUPTED, "Контейнер больше не найден.", None
@@ -166,10 +176,10 @@ def observe_attempt(engine, attempt, now):
         container = engine.inspect(attempt)
         if container is None:
             return State.INTERRUPTED, "Контейнер исчез после создания.", None
+    status = container["State"]["Status"]
     if not attempt.container_id:
         attempt.container_id = container["Id"]
         attempt.save(update_fields=("container_id",))
-    status = container["State"]["Status"]
     if status in ("created", "configured"):
         if attempt.stop_reason:
             return stopped_result(attempt)
@@ -182,17 +192,19 @@ def observe_attempt(engine, attempt, now):
             raise
         return None
     terminal = status in ("exited", "stopped", "dead")
+    captured = False
     try:
         engine.capture(attempt)
+        captured = True
     except RuntimeUnavailable:
-        if not terminal:
+        if not terminal and not attempt.stop_reason:
             raise
         record_log(attempt, "Получить последние строки лога контейнера не удалось.")
     attempt.save(update_fields=("log", "progress_done", "progress_total"))
     if terminal:
         code = container["State"]["ExitCode"]
         if attempt.stop_reason:
-            return stopped_result(attempt, code)
+            return stopped_result(attempt, code, captured)
         if code:
             return State.FAILED, f"Контейнер завершился с кодом {code}.", code
         attempt.job.result = {"exit_code": 0, "message": "Файлы сохранены в выбранных томах."}
@@ -200,14 +212,23 @@ def observe_attempt(engine, attempt, now):
     if attempt.stop_reason:
         if not attempt.runtime_stop_sent_at:
             engine.require("container", "kill", "--signal=TERM", container_name(attempt))
-            attempt.runtime_stop_sent_at = now
+            attempt.runtime_stop_sent_at = timezone.now()
             attempt.save(update_fields=("runtime_stop_sent_at",))
         elif now - attempt.runtime_stop_sent_at >= STOP_GRACE:
             engine.require("container", "kill", "--signal=KILL", container_name(attempt))
     return None
 
 
-def stopped_result(attempt, code=None):
+def stopped_result(attempt, code=None, captured=False):
+    if attempt.stop_reason == Stop.PREEMPT:
+        if code is None and not attempt.runtime_stop_sent_at:
+            return State.QUEUED, "Вытеснена до запуска.", code
+        if code == 0 and not attempt.runtime_stop_sent_at:
+            return State.DONE, "Завершена до вытеснения.", code
+        if (code == 0 and captured and attempt.job.resumable
+                and "RH_CHECKPOINT_SAVED" in attempt.log.splitlines()):
+            return State.QUEUED, "Чекпоинт сохранён. Задача возвращена в очередь.", code
+        return State.INTERRUPTED, "Вытеснение без подтверждённого чекпоинта.", code
     if attempt.stop_reason == Stop.CANCEL:
         return State.CANCELLED, "Отменена пользователем.", code
     return State.INTERRUPTED, "Истекло максимальное время работы.", code
@@ -222,10 +243,16 @@ def advance_cpu(engine, worker_id, attempt_id):
     if attempt.finished_at is not None:
         return
     now = timezone.now()
-    if now >= attempt.deadline and not attempt.stop_reason:
+    boot = node.metrics.get("boot_id") if engine.name == TaskAttempt.Runtime.COMPUTE else None
+    rebooted = bool(boot and attempt.compute_boot_id and boot != attempt.compute_boot_id)
+    if not rebooted and now >= attempt.deadline and not attempt.stop_reason:
         request_stop(attempt, Stop.TIMEOUT, now)
     try:
-        result = observe_attempt(engine, attempt, now)
+        result = observe_attempt(engine, attempt, now, rebooted)
+        if boot and result is None:
+            attempt.compute_boot_id = boot
+            attempt.last_seen_at = now
+            attempt.save(update_fields=("compute_boot_id", "last_seen_at"))
     except InvalidContainer as error:
         result = State.FAILED, f"Ошибка подготовки контейнера. {str(error)[:125]}", None
         record_log(attempt, str(error))
@@ -234,7 +261,9 @@ def advance_cpu(engine, worker_id, attempt_id):
         connections.filter(domain="").update(status="active")
         connections.exclude(domain="").update(status="pending")
     if result is not None:
-        finish_attempt(attempt, now, *result)
+        # Do not charge for downtime between the last observation and recovery.
+        end = (attempt.last_seen_at or attempt.started_at) if rebooted else now
+        finish_attempt(attempt, end, *result)
 
 
 def remove_finished(engine):

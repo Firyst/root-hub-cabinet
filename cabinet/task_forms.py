@@ -75,10 +75,17 @@ class TaskJobForm(forms.ModelForm):
         labels = {
             "name": "Название", "environment": "Окружение", "vcpus": "Лимит vCPU", "ram_mib": "Лимит RAM, МиБ",
             "max_minutes": "Максимальное время попытки, мин", "priority": "Приоритет",
-            "resumable": "Скрипт умеет сохранять чекпоинт и продолжать работу",
+            "resumable": "Разрешить вытеснение задачи",
             "container_port": "Порт внутри контейнера", "protocol": "Протокол",
         }
-        help_texts = {"container_port": "Необязательно. В тестовом режиме проброс имитируется."}
+        help_texts = {
+            "container_port": "Необязательно. В тестовом режиме проброс имитируется.",
+            "resumable": (
+                "Срочная задача может вытеснить фоновую GPU-задачу. По SIGTERM сохрани чекпоинт на свой том, "
+                "выведи RH_CHECKPOINT_SAVED и заверши скрипт с кодом 0 за 30 секунд. После перезагрузки "
+                "Compute повторный запуск возможен и без чекпоинта. При RH_RESUMED=1 загрузи последнее сохранение."
+            ),
+        }
 
     def __init__(self, *args, owner, **kwargs):
         super().__init__(*args, **kwargs)
@@ -124,6 +131,9 @@ class TaskJobForm(forms.ModelForm):
             raise forms.ValidationError("Не смешивай старый и новый формат подключения.")
         script = cleaned.get("script")
         env = cleaned.get("environment")
+        if (cleaned.get("resumable") and env and env.image_id.startswith("sha256:")
+                and not any(v.owner_id == self.owner.pk for v in cleaned.get("volumes", ()))):
+            self.add_error("volumes", "Для чекпоинтов выбери хотя бы один свой том с доступом на запись.")
         if script and env and script["ext"] != "sh":
             if env.owner_id and env.base_image == BASE_IMAGE and env.source:
                 self.add_error("script", "Для Python выбери окружение с Python или PyTorch.")

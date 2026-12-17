@@ -162,7 +162,13 @@ def create(req, name):
     args = ["create", "--name", name, "--label", LABEL + "=" + req["id"],
             "--pull=never", *network(req.get("ports")), "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--image-volume=ignore", "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
-            "--timeout", str(req["seconds"]), "--log-driver=k8s-file", "--log-opt=max-size=256k"]
+            "--timeout", str(req["seconds"] + 45), "--log-driver=k8s-file", "--log-opt=max-size=256k"]
+    if "job_id" in req:
+        check(str(UUID(req["job_id"])) == req["job_id"])
+        number = req["attempt"]
+        check(type(number) is int and 1 <= number <= 2147483647)
+        args.extend(["--env", "RH_JOB_ID=" + req["job_id"], "--env", f"RH_ATTEMPT={number}",
+                     "--env", f"RH_RESUMED={int(number > 1)}"])
     if req.get("sandbox"):
         try:
             args.extend(sandbox_args(req))
@@ -230,7 +236,8 @@ def execute(req):
     if action == "metrics":
         with open("/proc/meminfo") as f:
             mem = {line.split(":")[0]: int(line.split()[1])//1024 for line in f if line.startswith(("MemAvailable:", "MemTotal:"))}
-        return dict(cpus=min(14, len(os.sched_getaffinity(0))), ram_total_mib=min(69632, mem["MemTotal"]),
+        return dict(boot_id=Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+                    cpus=min(14, len(os.sched_getaffinity(0))), ram_total_mib=min(69632, mem["MemTotal"]),
                     ram_free_mib=max(0, mem["MemAvailable"]-2048), load=os.getloadavg(), mock=False, disks=[], gpus=[], gpu_devices=available())
     if action == "image":
         check(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,254}", req["image"]))
