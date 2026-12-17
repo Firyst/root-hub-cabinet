@@ -96,6 +96,7 @@
     </div>
     <div class="task-columns">
         <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Создать задачу</span></a>
+        <a class="cabinet-section task-create-tile" href="{% url 'cabinet:sandbox-create' %}">{% include 'cabinet/task_icon.html' with icon='environment' only %}<span>Создать песочницу</span></a>
         {% for job in my_tasks %}
             <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-detail' job.pk %}">
                 <strong>{{ job.name }}</strong><small>{{ job.get_state_display }} · {{ job.gpu_count }} GPU</small>

@@ -1,0 +1,25 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Создать песочницу{% endblock %}
+{% block content %}
+<section class="cabinet-section management-panel">
+    <div class="management-heading">
+        <h1>Создать песочницу</h1>
+        <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К задачам</span></a>
+    </div>
+    <div class="task-stack">
+        <p>Временный контейнер с терминалом по SSH. Порт выберем автоматически. Расход GPU учитывается по обычной квоте, даже когда терминал закрыт.</p>
+        <p>Домашний каталог временный. Сохраняй результаты в подключённые тома. Доступа в интернет нет.</p>
+        {% if user.ssh_public_key %}
+            <p>Вход по ключу из <a href="{% url 'cabinet:settings' %}">настроек аккаунта</a> под именем <code>{{ user.username }}</code>.</p>
+            <form method="post" class="management-form management-form--stacked">
+                {% csrf_token %}
+                {% include 'cabinet/management_fields.html' with form=form only %}
+                <button class="hero-button hero-button-primary">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Добавить в очередь</span></button>
+            </form>
+        {% else %}
+            <p>Сначала добавь публичный SSH-ключ в настройках аккаунта.</p>
+            <a class="hero-button hero-button-primary" href="{% url 'cabinet:settings' %}">Добавить SSH-ключ</a>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

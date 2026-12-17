@@ -55,6 +55,7 @@ class ComputeEngine(ContainerEngine):
             script = dict(job.assets[0], data=base64.b64encode(job.script.content).decode())
         ports = list(job.connections.filter(released=False).values_list("host_port", "target"))
         result = self.request("create", ports=ports, id=str(attempt.pk), image=job.image_id, argv=job.argv,
+                              sandbox=[job.ssh_login, job.ssh_key] if job.ssh_login else None,
                               script=script, cards=attempt.gpu_ids, cpu=job.vcpus, ram=job.ram_mib, mounts=mounts,
                               seconds=max(1, int((attempt.deadline-timezone.now()).total_seconds())))
         if result["returncode"]:

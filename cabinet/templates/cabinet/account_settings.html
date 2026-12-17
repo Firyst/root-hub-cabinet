@@ -1,0 +1,17 @@
+{% extends "cabinet/layout.html" %}
+{% block title %}Настройки{% endblock %}
+{% block content %}
+<section class="cabinet-section management-panel">
+    <div class="management-heading">
+        <h1>Настройки аккаунта</h1>
+        <a class="hero-button hero-button-secondary" href="{% url 'cabinet:sandbox-create' %}">{% include 'cabinet/task_icon.html' with icon='environment' only %}<span>К песочнице</span></a>
+    </div>
+    {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+    <form method="post" class="management-form management-form--stacked">
+        {% csrf_token %}
+        {% include 'cabinet/management_fields.html' with form=form only %}
+        <p>Изменения действуют для новых песочниц. Чтобы отозвать доступ к уже созданным, отмени их в задачах.</p>
+        <button class="hero-button hero-button-primary">{% include 'cabinet/task_icon.html' with icon='save' only %}<span>Сохранить</span></button>
+    </form>
+</section>
+{% endblock %}

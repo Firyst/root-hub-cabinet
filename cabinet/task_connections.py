@@ -36,11 +36,14 @@ def parse(data):
     return rows
 
 
-def free_ports():
+def free_ports(sandbox_image=None):
     from .compute_runtime import ComputeEngine
     from .task_runtime import RuntimeUnavailable
     try:
-        return set(ComputeEngine("compute").request("ports")["free"])
+        response = ComputeEngine("compute").request("ports", sandbox=bool(sandbox_image))
+        if sandbox_image and sandbox_image not in response.get("sandbox_images", []):
+            raise ValidationError("На Compute не установлена поддержка песочниц или недоступен выбранный образ.")
+        return set(response["free"])
     except (RuntimeUnavailable, KeyError, TypeError):
         raise ValidationError("Не удалось проверить доступность портов Compute.")
 
@@ -55,7 +58,11 @@ def reserve(job, rows, free):
     free = free.difference(used.values_list("host_port", flat=True))
     for address, target in rows:
         domain = ""
-        if isinstance(address, str):
+        if address is None:
+            port = next((p for p in range(41011, 41020) if p in free), None)
+            if port is None:
+                raise ValidationError("Нет свободных SSH-портов. Попробуй позже.")
+        elif isinstance(address, str):
             domain = address
             if (domain in node.reserved_domains or VMRoute.objects.filter(name=domain).exists() or used.filter(domain=domain).exists()
                     or VirtualMachine.objects.filter(subdomain__iexact=domain).exists()):

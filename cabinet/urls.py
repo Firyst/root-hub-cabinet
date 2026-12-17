@@ -9,6 +9,7 @@ from .task_views import (
 )
 from .task_volume_views import TaskVolumeAccessView, TaskVolumeClearView, TaskVolumesView, VolumeUsageView
 from . import routes
+from .sandboxes import AccountSettings, SandboxCreate
 from .volume_browser import VolumeBrowser
 from . import storage_health
 from .compute_api import heartbeat
@@ -38,6 +39,8 @@ urlpatterns = [
     path("tasks/worker/v1/<slug:name>/heartbeat/", heartbeat, name="compute-heartbeat"),
     path("tasks/worker/poll/", mock_worker_poll, name="task-worker-poll"),
     path("tasks/live/", TasksLiveView.as_view(), name="tasks-live"),
+    path("settings/", AccountSettings.as_view(), name="settings"),
+    path("tasks/sandbox/", SandboxCreate.as_view(), name="sandbox-create"),
     path("tasks/create/", TaskCreateView.as_view(), name="task-create"),
     path("tasks/volumes/", TaskVolumesView.as_view(), name="task-volumes"),
     path("tasks/volumes/<uuid:pk>/files/", VolumeBrowser.as_view(), name="volume-files"),

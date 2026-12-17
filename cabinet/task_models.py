@@ -126,6 +126,8 @@ class TaskJob(models.Model):
     environment = models.ForeignKey(TaskEnvironment, on_delete=models.PROTECT)
     image_id = models.CharField(max_length=100, blank=True)
     name = models.CharField(max_length=100)
+    ssh_login = models.CharField(max_length=32, blank=True, editable=False)
+    ssh_key = models.CharField(max_length=4096, blank=True, editable=False)
     argv = models.JSONField(default=list, blank=True)
     assets = models.JSONField(default=list, blank=True)
     gpu_count = models.PositiveSmallIntegerField(default=0, validators=[MaxValueValidator(2)])

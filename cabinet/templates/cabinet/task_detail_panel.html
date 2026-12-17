@@ -22,6 +22,11 @@
         {% for link in job.connections.all %}
             <div class="task-queue-item">
                 <strong>{% if link.domain %}https://{{ link.domain }}.root-hub.ru{% else %}root-hub.ru:{{ link.host_port|unlocalize }}{% endif %} → {{ link.target|unlocalize }}</strong>
+                {% if job.ssh_login and job.state == "running" and link.status == "active" and not link.released and attempt.log|slice:":7" == "SHA256:" %}
+                    <pre class="task-log">ssh -o HostKeyAlias=rh-{{ attempt.pk }} -p {{ link.host_port|unlocalize }} {{ job.ssh_login }}@root-hub.ru</pre>
+                    <small>При первом входе сверь отпечаток сервера ED25519</small>
+                    <code>{{ attempt.log.splitlines.0 }}</code>
+                {% endif %}
                 <small>{% if link.released %}Закрыто{% elif link.status == 'active' %}Опубликовано{% elif link.status == 'queued' %}Зарезервировано{% elif link.status == 'removing' %}Отключается{% elif link.status == 'pending' %}Настраивается HTTPS{% else %}Ошибка публикации{% endif %}</small>
             </div>
         {% endfor %}

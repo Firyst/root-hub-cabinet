@@ -169,6 +169,7 @@ QEMU Guest Agent, у токена — разрешение на Guest Agent file
 ## Задачи CPU и GPU
 
 ТЗ, настройки квот и запуск mock-воркера описаны в [документации задач](docs/tasks.md).
+[Песочницы по SSH и установка на Compute](docs/sandboxes.md).
 
 ## Очередь JSONL (legacy)
 

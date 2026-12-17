@@ -4,7 +4,7 @@ from django.utils import timezone
 
 
 class User(AbstractUser):
-    pass
+    ssh_public_key = models.CharField(max_length=4096, blank=True)
 
 
 class Invitation(models.Model):
