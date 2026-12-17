@@ -15,7 +15,7 @@ from .task_scheduler import State, Stop, finish_attempt, lock_node, record_log, 
 from .task_volumes import volume_path
 
 ATTEMPT_LABEL = "org.roothub.task.attempt"
-STOP_GRACE = timedelta(seconds=30)
+STOP_GRACE = timedelta(minutes=3)
 CPU_LEASE = timedelta(seconds=45)
 
 

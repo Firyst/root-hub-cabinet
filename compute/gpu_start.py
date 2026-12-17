@@ -53,7 +53,7 @@ def launch(req):
            # pasta opens the TAP device on the host. Do not mount it inside jobs.
            "-p", "DeviceAllow=/dev/net/tun rw",
            "-p", f"CPUQuota={req['cpu']*100}%", "-p", f"MemoryMax={req['ram']}M",
-           "-p", "TasksMax=160", "-p", f"RuntimeMaxSec={req['seconds']+55}",
+           "-p", "TasksMax=160", "-p", f"RuntimeMaxSec={req['seconds']+205}",
            "-p", "TimeoutStopSec=2", "-p", "KillMode=control-group"]
     for device in devices:
         cmd.extend(["-p", "DeviceAllow=" + device + " rw"])

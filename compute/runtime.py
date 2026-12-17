@@ -162,7 +162,7 @@ def create(req, name):
     args = ["create", "--name", name, "--label", LABEL + "=" + req["id"],
             "--pull=never", *network(req.get("ports")), "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--image-volume=ignore", "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
-            "--timeout", str(req["seconds"] + 45), "--log-driver=k8s-file", "--log-opt=max-size=256k"]
+            "--timeout", str(req["seconds"] + 195), "--log-driver=k8s-file", "--log-opt=max-size=256k"]
     if "job_id" in req:
         check(str(UUID(req["job_id"])) == req["job_id"])
         number = req["attempt"]

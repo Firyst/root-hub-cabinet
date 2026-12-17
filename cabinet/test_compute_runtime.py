@@ -54,7 +54,7 @@ class ComputeTests(TestCase):
             self.assertIn("RH_JOB_ID=" + str(self.job.pk), args)
             self.assertIn("RH_RESUMED=1", args)
             self.assertIn("RH_ATTEMPT=2", args)
-            self.assertEqual(args[args.index("--timeout")+1], "105")
+            self.assertEqual(args[args.index("--timeout")+1], "255")
             self.assertIn("--network=pasta:-4,--no-map-gw", args)
             self.assertEqual(args[-2:], ("a"*64, "--privileged"))
 

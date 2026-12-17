@@ -78,7 +78,7 @@ class CpuRuntimeTests(TestCase):
         self.engine.require.assert_called_once_with("container", "kill", "--signal=TERM", container_name(attempt))
         attempt.refresh_from_db()
         self.assertIsNotNone(attempt.runtime_stop_sent_at)
-        with patch("cabinet.task_runtime.timezone.now", return_value=timezone.now() + timedelta(seconds=31)):
+        with patch("cabinet.task_runtime.timezone.now", return_value=timezone.now() + timedelta(seconds=181)):
             advance_cpu(self.engine, self.worker, attempt.pk)
         self.engine.require.assert_called_with("container", "kill", "--signal=KILL", container_name(attempt))
         self.engine.inspect.return_value = {"Id": "running", "State": {"Status": "exited", "ExitCode": 137}}
@@ -186,7 +186,7 @@ class CpuRuntimeTests(TestCase):
         job, attempt = self.compute_job()
         with patch("cabinet.task_runtime.timezone.now", return_value=attempt.deadline):
             advance_cpu(self.engine, self.worker, attempt.pk)
-        with patch("cabinet.task_runtime.timezone.now", return_value=attempt.deadline + timedelta(seconds=29)):
+        with patch("cabinet.task_runtime.timezone.now", return_value=attempt.deadline + timedelta(seconds=179)):
             advance_cpu(self.engine, self.worker, attempt.pk)
         self.engine.require.assert_called_once_with("container", "kill", "--signal=TERM", container_name(attempt))
         self.engine.inspect.return_value = {"Id": "exited", "State": {"Status": "exited", "ExitCode": 0}}
