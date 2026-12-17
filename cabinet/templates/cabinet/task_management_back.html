@@ -1,0 +1,4 @@
+<a class="hero-button hero-button-secondary" href="{% if request.GET.from == 'tasks' %}{% url 'cabinet:tasks' %}{% elif request.GET.from == 'sandbox' %}{% url 'cabinet:sandbox-create' %}{% else %}{% url 'cabinet:task-create' %}{% endif %}">
+    {% include 'cabinet/task_icon.html' with icon='back' only %}
+    <span>{% if request.GET.from == 'tasks' %}К задачам{% elif request.GET.from == 'sandbox' %}К созданию песочницы{% else %}К созданию задачи{% endif %}</span>
+</a>

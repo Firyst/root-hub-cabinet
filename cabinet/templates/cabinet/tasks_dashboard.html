@@ -103,6 +103,10 @@
         <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Создать задачу</span></a>
         <a class="cabinet-section task-create-tile" href="{% url 'cabinet:sandbox-create' %}">{% include 'cabinet/task_icon.html' with icon='environment' only %}<span>Создать песочницу</span></a>
     </div>
+    <div class="task-create-actions task-manage-actions">
+        <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-volumes' %}?from=tasks">{% include 'cabinet/task_icon.html' with icon='storage' only %}<span>Управление хранилищем</span></a>
+        <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-environments' %}?from=tasks">{% include 'cabinet/task_icon.html' with icon='layers' only %}<span>Управление окружениями</span></a>
+    </div>
     {% for key, label, jobs in task_groups %}
         <details class="task-group" data-task-attempt="group-{{ key }}" open>
             <summary>{{ label }} <small>{% if key == 'finished' and more_finished %}последние 50{% else %}{{ jobs|length }}{% endif %}</small></summary>

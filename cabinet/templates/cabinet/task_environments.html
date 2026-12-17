@@ -7,7 +7,7 @@
         <section class="cabinet-section">
             <div class="management-heading">
                 <h1>Окружения задач</h1>
-                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К созданию задачи</span></a>
+                {% include 'cabinet/task_management_back.html' %}
             </div>
             <p>Для requirements.txt выбери Python или PyTorch. Поддерживаются готовые пакеты PyPI, например <code>requests==2.32.5</code>.</p>
             <details>

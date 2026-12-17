@@ -1425,6 +1425,12 @@
     justify-content: center;
 }
 
+.task-manage-actions .task-create-tile {
+    padding: 0.8rem;
+    color: var(--muted);
+    font-size: 0.92rem;
+}
+
 .task-create-tile .machine-tool-icon, .task-row .machine-tool-icon {
     color: var(--aqua);
 }

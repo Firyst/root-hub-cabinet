@@ -49,6 +49,14 @@ class TaskViewsTests(TestCase):
         self.assertNotContains(response, reverse("cabinet:task-detail", args=[task.pk]))
         self.assertEqual(response.headers["Cache-Control"], "max-age=0, no-cache, no-store, must-revalidate, private")
 
+    def test_management_shortcuts_return_to_dashboard(self):
+        dashboard = self.client.get(reverse("cabinet:tasks-live"))
+        for target in ("task-volumes", "task-environments"):
+            url = reverse("cabinet:" + target)
+            self.assertContains(dashboard, url + "?from=tasks")
+            self.assertContains(self.client.get(url, {"from": "tasks"}), "К задачам")
+            self.assertContains(self.client.get(url), "К созданию задачи")
+
     def test_personal_groups_include_older_active_jobs_and_only_own_history(self):
         def job(state, owner=None):
             return TaskJob(owner=owner or self.owner, environment=self.environment, state=state, name=state)

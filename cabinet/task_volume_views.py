@@ -45,8 +45,9 @@ class TaskVolumesView(CabinetView):
                 form.add_error("storage", "Не удалось создать папку на выбранном хранилище.")
             else:
                 messages.success(request, "Том создан.")
-                if request.GET.get("from") == "sandbox":
-                    return redirect(request.path + "?from=sandbox")
+                origin = request.GET.get("from")
+                if origin in ("tasks", "sandbox"):
+                    return redirect(request.path + "?from=" + origin)
                 return redirect("cabinet:task-volumes")
         return self.render_to_response(self.get_context_data(form=form))
 

@@ -181,8 +181,13 @@ class TaskEnvironmentsView(CabinetView):
         form = TaskEnvironmentForm(request.POST, request.FILES)
         if form.is_valid():
             form.save(request.user)
-            return redirect("cabinet:task-environments")
+            return self.back_to_environments()
         return self.render_to_response(self.get_context_data(form=form))
+
+    def back_to_environments(self):
+        if self.request.GET.get("from") == "tasks":
+            return redirect(self.request.path + "?from=tasks")
+        return redirect("cabinet:task-environments")
 
     @transaction.atomic
     def change_environment(self, request):
@@ -204,7 +209,7 @@ class TaskEnvironmentsView(CabinetView):
             env.state = "pending" if action == "rebuild" else "deleting"
             env.build_log = ""
             env.save(update_fields=("state", "build_log"))
-        return redirect("cabinet:task-environments")
+        return self.back_to_environments()
 
 
 @method_decorator(never_cache, name="dispatch")
