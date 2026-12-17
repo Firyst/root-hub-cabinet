@@ -32,6 +32,9 @@ fi
 backup_dir="$PWD/.secrets/backups"
 mkdir -p "$backup_dir"
 tasks=()
+if systemctl is-enabled --quiet root-hub-builds.service; then
+    tasks+=(root-hub-builds.service)
+fi
 if systemctl is-enabled --quiet root-hub-tasks.service; then
     tasks+=(root-hub-tasks.service)
 fi

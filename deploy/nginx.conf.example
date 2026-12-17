@@ -16,6 +16,7 @@ server {
     ssl_certificate /path/to/fullchain.pem;
     ssl_certificate_key /path/to/privkey.pem;
 
+    client_max_body_size 5m;
     location / {
         # Replace with the private IP of the cabinet VM.
         proxy_pass http://192.168.100.10:8000;

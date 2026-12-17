@@ -5,7 +5,11 @@ umask 077
 host=192.168.100.101
 keyname=volumes
 helper=volume_files
-if [[ ${1:-} == runtime ]]; then
+if [[ ${1:-} == build ]]; then
+    keyname=build
+    helper=build
+    shift
+elif [[ ${1:-} == runtime ]]; then
     keyname=runtime
     helper=runtime
     shift
@@ -60,5 +64,5 @@ trust)
     mv "$tmp" .secrets/volumes.known_hosts
     echo "Compute storage ready"
     ;;
-*) echo "Usage: $0 [runtime] key|compute or $0 trust" >&2; exit 1 ;;
+*) echo "Usage: $0 [runtime|build] key|compute or $0 trust" >&2; exit 1 ;;
 esac

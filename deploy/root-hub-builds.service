@@ -1,0 +1,21 @@
+[Unit]
+Description=Root Hub environment builds
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=@APP_USER@
+WorkingDirectory=@APP_HOME@
+EnvironmentFile=@APP_HOME@/.secrets/cabinet.env
+Environment=DJANGO_SETTINGS_MODULE=config.production
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@APP_HOME@/.venv/bin/python manage.py task_builds
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
