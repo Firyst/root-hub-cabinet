@@ -104,6 +104,29 @@ class HelperTests(SimpleTestCase):
             with self.assertRaises(files.Problem):
                 files.public_address("public.example")
 
+    @patch.object(socket, "getaddrinfo", side_effect=socket.gaierror(socket.EAI_AGAIN, "temporary"))
+    @patch.object(socket, "socket")
+    def test_system_resolver_fallback_and_address_validation(self, client, lookup):
+        sock = client.return_value.__enter__.return_value
+        def reply(*addresses):
+            records = [{"family": socket.AF_INET, "address": address} for address in addresses]
+            payload = json.dumps({"parameters": {"addresses": records}}).encode()
+            sock.recv.side_effect = [payload[:7], payload[7:], b"\0"]
+
+        reply([8, 8, 8, 8])
+        self.assertEqual(files.public_address("public.example"), "8.8.8.8")
+        sock.connect.assert_called_once_with("/run/systemd/resolve/io.systemd.Resolve")
+        self.assertEqual(json.loads(sock.sendall.call_args.args[0][:-1])["parameters"]["name"], "public.example")
+        reply([8, 8, 8, 8], [192, 168, 100, 1])
+        with self.assertRaisesRegex(files.Problem, "публичные"):
+            files.public_address("mixed.example")
+        sock.recv.side_effect = [b""]
+        with self.assertRaisesRegex(files.Problem, "DNS"):
+            files.public_address("broken.example")
+        sock.connect.side_effect = FileNotFoundError
+        with self.assertRaisesRegex(files.Problem, "DNS"):
+            files.public_address("unavailable.example")
+
     def test_model_repository_pinned_and_partial_hidden(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(files, "notify") as progress:
             root = Path(tmp)

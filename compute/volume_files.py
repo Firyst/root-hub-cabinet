@@ -101,15 +101,39 @@ def listing(fd):
     return sorted(items, key=lambda item: (item["kind"] != "dir", item["name"].casefold()))
 
 
+def resolved_addresses(host):
+    # rh-worker cannot send packets to the DNS stub on loopback. Ask
+    # systemd-resolved over its local Varlink socket instead.
+    request = {"method": "io.systemd.Resolve.ResolveHostname", "parameters": {"name": host, "family": 0}}
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(8)
+        client.connect("/run/systemd/resolve/io.systemd.Resolve")
+        client.sendall(json.dumps(request).encode() + b"\0")
+        reply = bytearray()
+        while b"\0" not in reply:
+            chunk = client.recv(8192)
+            if not chunk or len(reply) + len(chunk) > 65536:
+                raise ValueError("Incomplete DNS response")
+            reply.extend(chunk)
+    records = json.loads(reply.split(b"\0", 1)[0])["parameters"]["addresses"]
+    return [socket.inet_ntop(item["family"], bytes(item["address"])) for item in records]
+
+
 def public_address(host):
-    choices = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-    check(choices)
-    for _, _, _, _, addr in choices:
-        ip = ipaddress.ip_address(addr[0])
+    try:
+        addresses = [addr[0] for *_, addr in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
+    except socket.gaierror as error:
+        try:
+            addresses = resolved_addresses(host) if error.errno == socket.EAI_AGAIN else []
+        except (OSError, KeyError, TypeError, ValueError):
+            addresses = []
+    check(addresses, "Не удалось определить IP-адрес источника. Проверь DNS на узле хранения.")
+    for address in addresses:
+        ip = ipaddress.ip_address(address)
         check(ip.is_global and not ip.is_multicast and not ip.is_reserved and not ip.is_loopback
               and not getattr(ip, "ipv4_mapped", None) and not getattr(ip, "teredo", None)
-              and not getattr(ip, "sixtofour", None) and "%" not in addr[0], "Доступны только публичные адреса.")
-    return next((addr[0] for family, _, _, _, addr in choices if family == socket.AF_INET), choices[0][4][0])
+              and not getattr(ip, "sixtofour", None) and "%" not in address, "Доступны только публичные адреса.")
+    return next((address for address in addresses if ":" not in address), addresses[0])
 
 
 class PublicHTTPS(http.client.HTTPSConnection):
