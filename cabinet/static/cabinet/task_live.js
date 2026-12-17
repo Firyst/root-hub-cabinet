@@ -3,6 +3,7 @@ const panel = document.querySelector("[data-task-live]");
 if (panel) {
     let lastUpdate = Date.now();
     const isBusy = () => panel.contains(document.activeElement) &&
+        !document.activeElement.matches(".task-group > summary") &&
         !(panel.hasAttribute("data-builds") && document.activeElement.matches("summary"));
     const refreshTaskPanel = async () => {
         if (panel.hasAttribute("data-builds") && !panel.querySelector("[data-build-pending]")) return;
@@ -12,6 +13,7 @@ if (panel) {
                 if (response.ok) {
                     const html = await response.text();
                     if (!isBusy()) {
+                        const focused = document.activeElement.closest(".task-group")?.dataset.taskAttempt;
                         const attempts = new Map(Array.from(panel.querySelectorAll("[data-task-attempt]"),
                             (item) => [item.dataset.taskAttempt, item.open]));
                         panel.innerHTML = html;
@@ -19,6 +21,9 @@ if (panel) {
                         for (const item of panel.querySelectorAll("[data-task-attempt]")) {
                             if (attempts.has(item.dataset.taskAttempt)) {
                                 item.open = attempts.get(item.dataset.taskAttempt);
+                                if (item.dataset.taskAttempt === focused) {
+                                    item.querySelector("summary").focus({ preventScroll: true });
+                                }
                             }
                         }
                     }

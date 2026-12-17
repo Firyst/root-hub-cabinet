@@ -74,7 +74,14 @@ def dashboard(owner):
     queues = {key: [] for key in TaskJob.Priority.values}
     for job in TaskJob.objects.filter(state=TaskJob.State.QUEUED).select_related("owner").order_by("created_at", "pk"):
         queues[job.priority].append(job)
+    mine = owner.task_jobs.only("name", "state", "gpu_count", "ssh_login", "created_at")
+    running = list(mine.filter(state__in=ACTIVE_STATES).order_by("-created_at"))
+    waiting = list(mine.filter(state="queued").order_by("priority", "created_at"))
+    finished = list(mine.exclude(state__in=UNFINISHED).order_by("-finished_at", "-created_at")[:51])
     quota = quota_status(owner.pk, now)
+    # A quota may have been reduced after a reservation was made.
+    quota["used_bar"] = min(quota["used"], quota["limit"])
+    quota["reserved_bar"] = min(quota["reserved"], quota["limit"] - quota["used_bar"])
     quota.update({key + "_hours": quota[key] / 3600 for key in ("limit", "used", "reserved", "available")})
     return {
         "compute": list(compute_panels(now, occupied)), "node": node, "metrics": metrics, "fresh": fresh, "gpus": gpus, "quota": quota,
@@ -82,7 +89,9 @@ def dashboard(owner):
         if metrics else None,
         "disks": [(disk["name"], capacity(disk["used_gib"], disk["total_gib"])) for disk in metrics.get("disks", ())],
         "queues": [(label, queues[key]) for key, label in TaskJob.Priority.choices],
-        "my_tasks": owner.task_jobs.order_by("-created_at")[:50],
+        "task_groups": [("running", "Выполняются", running), ("queued", "В очереди", waiting),
+                        ("finished", "Завершены", finished[:50])],
+        "more_finished": len(finished) > 50,
     }
 
 

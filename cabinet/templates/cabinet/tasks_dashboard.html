@@ -1,4 +1,4 @@
-{% load resource_amounts %}
+{% load resource_amounts l10n %}
 {% if compute %}
     {% for host in compute %}
         {% include "cabinet/compute_panel.html" %}
@@ -84,23 +84,36 @@
 </section>
 <section class="task-stack" aria-labelledby="task-mine">
     <h2 id="task-mine">Мои задачи</h2>
-    <div class="cabinet-section">
+    <div class="cabinet-section task-quota">
         <h3>Квота GPU-часов</h3>
+        <div class="quota-bar" aria-hidden="true">
+            <span class="quota-available" style="flex-grow: {{ quota.available|unlocalize }}"></span>
+            <span class="quota-reserved" style="flex-grow: {{ quota.reserved_bar|unlocalize }}"></span>
+            <span style="flex-grow: {{ quota.used_bar|unlocalize }}"></span>
+        </div>
         <dl class="node-summary">
-            <div><dt>Лимит</dt><dd>{{ quota.limit_hours|floatformat:2 }}</dd></div>
+            <div class="quota-available"><dt>Доступно</dt><dd>{{ quota.available_hours|floatformat:2 }}</dd></div>
             <div><dt>Потрачено</dt><dd>{{ quota.used_hours|floatformat:2 }}</dd></div>
-            <div><dt>Зарезервировано</dt><dd>{{ quota.reserved_hours|floatformat:2 }}</dd></div>
-            <div><dt>Доступно</dt><dd>{{ quota.available_hours|floatformat:2 }}</dd></div>
+            <div class="quota-reserved"><dt>Зарезервировано</dt><dd>{{ quota.reserved_hours|floatformat:2 }}</dd></div>
+            <div><dt>Лимит</dt><dd>{{ quota.limit_hours|floatformat:2 }}</dd></div>
             <div><dt>Обновляется</dt><dd>{{ quota.renews|date:"d.m.Y" }}</dd></div>
         </dl>
     </div>
-    <div class="task-columns">
+    <div class="task-create-actions">
         <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Создать задачу</span></a>
         <a class="cabinet-section task-create-tile" href="{% url 'cabinet:sandbox-create' %}">{% include 'cabinet/task_icon.html' with icon='environment' only %}<span>Создать песочницу</span></a>
-        {% for job in my_tasks %}
-            <a class="cabinet-section task-create-tile" href="{% url 'cabinet:task-detail' job.pk %}">
-                <strong>{{ job.name }}</strong><small>{{ job.get_state_display }} · {{ job.gpu_count }} GPU</small>
-            </a>
-        {% endfor %}
     </div>
+    {% for key, label, jobs in task_groups %}
+        <details class="task-group" data-task-attempt="group-{{ key }}" open>
+            <summary>{{ label }} <small>{% if key == 'finished' and more_finished %}последние 50{% else %}{{ jobs|length }}{% endif %}</small></summary>
+            {% for job in jobs %}
+                <a class="cabinet-section task-row" href="{% url 'cabinet:task-detail' job.pk %}">
+                    <strong>{% if job.ssh_login %}{% include 'cabinet/task_icon.html' with icon='environment' only %}{% endif %}<span title="{{ job.name }}">{{ job.name }}</span></strong>
+                    <small>{{ job.gpu_count }} GPU</small>
+                    <small>{{ job.created_at|date:"d.m.Y, H:i" }}</small>
+                    <span class="task-state task-state-{{ job.state }}">{{ job.get_state_display }}</span>
+                </a>
+            {% empty %}<small>Нет задач</small>{% endfor %}
+        </details>
+    {% endfor %}
 </section>

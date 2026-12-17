@@ -1382,14 +1382,104 @@
     border-top: 1px solid var(--line);
 }
 
-.task-create-tile {
-    align-content: center;
+.task-quota {
+    padding: clamp(1rem, 2.5vw, 1.8rem);
+}
+
+.quota-bar {
+    display: flex;
+    height: 1.5rem;
+    margin-top: 1.1rem;
+    overflow: hidden;
+    border-radius: 0.45rem;
+    background: #263839;
+}
+
+.quota-available, .task-state-running { color: var(--aqua); }
+.quota-reserved, .task-state-queued { color: #ffab58; }
+.task-state-failed, .task-state-interrupted { color: #ff9898; }
+
+.quota-bar :is(.quota-available, .quota-reserved) {
+    background: currentColor;
+}
+
+.task-quota .node-summary {
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin-top: 1rem;
+}
+
+.task-create-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.85rem;
+}
+
+.task-create-tile, .task-row {
     color: var(--ink);
     text-decoration: none;
 }
 
-.task-create-tile:hover {
-    border-color: var(--accent);
+.task-create-tile {
+    padding: 1.1rem;
+    justify-content: center;
+}
+
+.task-create-tile .machine-tool-icon, .task-row .machine-tool-icon {
+    color: var(--aqua);
+}
+
+.task-create-tile:hover, .task-row:hover {
+    border-color: var(--aqua);
+}
+
+.task-group {
+    container-type: inline-size;
+    min-width: 0;
+}
+
+.task-group summary {
+    cursor: pointer;
+    font-size: 1.1rem;
+    padding: 0.35rem 0;
+}
+
+.task-group summary::marker { color: var(--aqua); }
+.task-group summary small { margin-left: 0.4rem; }
+
+.task-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 4rem 9rem 9rem;
+    align-items: center;
+    gap: 0.3rem 1rem;
+    padding: 0.7rem 1rem;
+    margin-top: 0.45rem;
+    border-radius: 0.5rem;
+    overflow-wrap: anywhere;
+}
+
+.task-row strong {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.task-row strong span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.task-state {
+    text-align: right;
+    font-size: 0.9rem;
+}
+
+@container (max-width: 41rem) {
+    .task-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .task-state { grid-area: 1 / 2; }
+    .task-row small:last-of-type { grid-area: 2 / 1; }
+    .task-row small:first-of-type { text-align: right; }
 }
 
 .task-gpu small,
@@ -1463,7 +1553,7 @@
 }
 
 .task-create-tile:has(> .machine-tool-icon) {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto auto;
     align-items: center;
     gap: 0.6rem;
 }

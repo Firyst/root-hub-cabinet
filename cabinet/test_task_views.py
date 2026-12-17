@@ -49,6 +49,35 @@ class TaskViewsTests(TestCase):
         self.assertNotContains(response, reverse("cabinet:task-detail", args=[task.pk]))
         self.assertEqual(response.headers["Cache-Control"], "max-age=0, no-cache, no-store, must-revalidate, private")
 
+    def test_personal_groups_include_older_active_jobs_and_only_own_history(self):
+        def job(state, owner=None):
+            return TaskJob(owner=owner or self.owner, environment=self.environment, state=state, name=state)
+        TaskJob.objects.bulk_create([job("running"), job("stopping"), job("queued"), job("failed", self.other)]
+                                    + [job("done") for _ in range(51)])
+        response = self.client.get(reverse("cabinet:tasks-live"))
+        groups = response.context["task_groups"]
+        self.assertEqual([len(rows) for _, _, rows in groups], [2, 1, 50])
+        self.assertTrue(response.context["more_finished"])
+        self.assertContains(response, 'class="task-group"', count=3)
+        self.assertNotContains(response, 'task-state-failed')
+        self.assertContains(response, "последние 50")
+
+    def test_quota_segments_and_label_order(self):
+        from unittest.mock import patch
+        from django.utils import timezone
+        for limit, used, reserved, available, bars in [
+            (36000, 10800, 7200, 18000, [18000, 7200, 10800]),
+            (0, 1200, 600, 0, [0, 0, 0]),
+            (1000, 900, 200, 0, [0, 100, 900]),
+        ]:
+            quota = dict(limit=limit, used=used, reserved=reserved, available=available, renews=timezone.now())
+            with patch("cabinet.task_views.quota_status", return_value=quota):
+                response = self.client.get(reverse("cabinet:tasks-live"))
+            html = response.content.decode().split('class="quota-bar"')[1]
+            self.assertEqual([int(x.split('"')[0]) for x in html.split('flex-grow: ')[1:]], bars)
+            labels = [item.split("</dt>")[0] for item in html.split("<dt>")[1:]]
+            self.assertEqual(labels, ["Доступно", "Потрачено", "Зарезервировано", "Лимит", "Обновляется"])
+
     def test_submission_saves_arguments_image_and_volume(self):
         volume = TaskVolume.objects.create(owner=self.owner, name="Test", storage=TaskVolume.Storage.BULK)
         response = self.submit(command='python "run script.py"', container_port=65535, volumes=[volume.pk])
