@@ -8,9 +8,10 @@
     </div>
     <div class="task-stack">
         <p>Временный контейнер с терминалом по SSH. Порт выберем автоматически. Расход GPU учитывается по обычной квоте, даже когда терминал закрыт.</p>
-        <p>Домашний каталог временный. Сохраняй результаты в подключённые тома. Доступа в интернет нет.</p>
+        <p>Доступен интернет без доступа к локальной сети. Чтобы сохранить окружение между запусками, выбери том для домашнего каталога.</p>
         {% if user.ssh_public_key %}
             <p>Вход по ключу из <a href="{% url 'cabinet:settings' %}">настроек аккаунта</a> под именем <code>{{ user.username }}</code>.</p>
+            <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-volumes' %}?from=sandbox">Управление хранилищем</a>
             <form method="post" class="management-form management-form--stacked">
                 {% csrf_token %}
                 {% include 'cabinet/management_fields.html' with form=form only %}

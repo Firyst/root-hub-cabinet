@@ -5,7 +5,11 @@
         <section class="cabinet-welcome">
             <div class="management-heading">
                 <h1>Хранилище</h1>
+                {% if request.GET.from == "sandbox" %}
+                <a class="hero-button hero-button-secondary" href="{% url 'cabinet:sandbox-create' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К созданию песочницы</span></a>
+                {% else %}
                 <a class="hero-button hero-button-secondary" href="{% url 'cabinet:task-create' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К созданию задачи</span></a>
+                {% endif %}
             </div>
             <dl class="node-summary">
                 <div>

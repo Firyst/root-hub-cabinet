@@ -1,0 +1,24 @@
+# Recreate only our table, in a single nft transaction.
+destroy table inet rh_compute
+table inet rh_compute {
+    chain output {
+        type filter hook output priority filter; policy accept;
+        meta skuid @WORKER@ jump worker
+    }
+
+    chain worker {
+        # Responses to clients of the relay and published pasta sockets.
+        meta l4proto tcp ct direction reply accept
+        # Only relay.py selects this source on the host.
+        ip saddr 127.0.0.2 ip daddr 127.0.0.1 tcp dport { 21000-21099, 41011-41019 } accept
+        meta nfproto != ipv4 reject
+        fib daddr type != unicast reject
+        ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
+                   169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24,
+                   192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24,
+                   203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } reject
+        # Block hairpin NAT through the site's public address.
+        ip daddr { @WAN@ } reject
+        ip daddr != { 1.1.1.1, 9.9.9.9 } meta l4proto { tcp, udp } th dport 53 reject
+    }
+}

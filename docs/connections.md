@@ -18,10 +18,11 @@ TCP не добавляет TLS. Для SSH нужен запущенный в �
    ```bash
    git pull --ff-only
    sudo ./deploy/relay.sh
+   sudo ./deploy/egress.sh
    systemctl is-active root-hub-relay.service
    ```
 
-   Требуются pasta с --splice-only и уже настроенный rootless Podman.
+   Требуются pasta, nftables и настроенный rootless Podman. См. [правила сети](egress.md).
    Диапазон 21000–21099 на Compute выделен под NGINX. Не публикуй его
    через DNAT. Запросы на него ретранслятор принимает только от 192.168.100.1.
    Если используется firewall, разреши соответствующий входящий трафик.
@@ -77,9 +78,7 @@ python -m http.server 8080 --bind 0.0.0.0 --directory /tmp
 Посторонний процесс на ВМ может занять порт между проверкой и стартом.
 Не используй выделенные диапазоны для других служб.
 
-Без подключений действует --network=none. С подключениями используется
-[pasta --splice-only](https://passt.top/builds/latest/web/passt.1.html)
-без внешнего интерфейса в контейнере. Служба root-hub-relay опрашивает
+Для всех задач на Compute используется [pasta с фильтрацией исходящего трафика](egress.md). Служба root-hub-relay опрашивает
 Podman каждые две секунды и пересылает трафик на loopback-привязки
 запущенных контейнеров. Публичные порты 41011–41019 открываются на
 192.168.100.101. Для HTTPS NGINX завершает TLS и передаёт HTTP на внутренний

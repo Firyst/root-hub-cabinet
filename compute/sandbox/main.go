@@ -40,13 +40,24 @@ func main() {
 		panic(err)
 	}
 	config.AddHostKey(signer)
-	if err := os.Mkdir("/tmp/home", 0700); err != nil {
+	home := os.Getenv("RH_SANDBOX_HOME")
+	if home == "" {
+		home = "/tmp/home"
+		if err := os.Mkdir(home, 0700); err != nil {
+			panic(err)
+		}
+	} else {
+		// Large wheels cannot be unpacked on the 64 MiB tmpfs.
+		tmp := home + "/.tmp"
+		if err := os.MkdirAll(tmp, 0700); err != nil {
+			panic(err)
+		}
+		os.Setenv("TMPDIR", tmp)
+	}
+	if err := os.Chdir(home); err != nil {
 		panic(err)
 	}
-	if err := os.Chdir("/tmp/home"); err != nil {
-		panic(err)
-	}
-	os.Setenv("HOME", "/tmp/home")
+	os.Setenv("HOME", home)
 	os.Setenv("USER", login)
 	os.Setenv("LOGNAME", login)
 	listener, err := net.Listen("tcp4", ":2222")

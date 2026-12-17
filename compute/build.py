@@ -147,7 +147,7 @@ def build(req, log):
         if packages:
             log("Загрузка готовых пакетов с PyPI…")
             pod("volume", "create", wheels)
-            step(wheels, ["--network=pasta", "--read-only", "-v", wheels+":/wheels:rw",
+            step(wheels, ["--network=pasta:-4,--no-map-gw", "--dns=1.1.1.1", "--dns=9.9.9.9", "--dns-search=.", "--read-only", "-v", wheels+":/wheels:rw",
                           image(BASES[PYTHON]), "python", "-I", "-c", DOWNLOAD, *packages], log)
             args.extend(["-v", wheels+":/wheels:ro"])
             commands.insert(0, "python -I -m pip --isolated install --no-cache-dir --no-index --only-binary=:all: "

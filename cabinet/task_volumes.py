@@ -83,6 +83,8 @@ def change_access(volume, access):
         return
     if access == TaskVolume.Access.PRIVATE and used_by_jobs(volume).exclude(job__owner_id=volume.owner_id).exists():
         raise ValidationError("Том выбран в незавершённых задачах других пользователей.")
+    if access == TaskVolume.Access.SHARED and used_by_jobs(volume).filter(is_home=True).exists():
+        raise ValidationError("Домашний том можно открыть другим только после завершения песочницы.")
     volume.access = access
     volume.save(update_fields=("access",))
 
@@ -110,16 +112,21 @@ def clear_volume(volume):
 
 
 @transaction.atomic
-def save_job_with_volumes(job, volume_ids):
+def save_job_with_volumes(job, volume_ids, *, home_id=None):
     # The same row lock serializes attaching a volume with clearing it or making it private.
     volumes = list(visible_volumes(job.owner).filter(pk__in=volume_ids).order_by("pk").select_for_update())
     if len(volumes) != len(volume_ids):
         raise ValidationError("Часть выбранных томов больше недоступна.")
+    if home_id and not (job.ssh_login and any(
+        v.pk == home_id and v.owner_id == job.owner_id and v.on_compute and v.access == TaskVolume.Access.PRIVATE
+        for v in volumes
+    )):
+        raise ValidationError("Для домашнего каталога нужен свой закрытый том на Compute.")
     if any(importing(v) for v in volumes):
         raise ValidationError("Дождись загрузки файлов в выбранные тома.")
     job.save()
     TaskJobVolume.objects.bulk_create([
-        TaskJobVolume(job=job, volume=volume, read_only=job.owner_id != volume.owner_id)
+        TaskJobVolume(job=job, volume=volume, is_home=volume.pk == home_id, read_only=job.owner_id != volume.owner_id)
         for volume in volumes
     ])
 

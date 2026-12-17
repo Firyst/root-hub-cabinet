@@ -42,11 +42,16 @@ class ComputeEngine(ContainerEngine):
         job = attempt.job
         if any("\0" in arg for arg in job.argv):
             raise InvalidContainer("Недопустимый символ в команде.")
+        home = None
         mounts = []
         for link in job.volume_links.select_related("volume"):
             volume = link.volume
             if not volume.on_compute or (volume.owner_id != job.owner_id and volume.access != "shared"):
                 raise InvalidContainer("Том недоступен на Compute.")
+            if link.is_home:
+                if not job.ssh_login or volume.owner_id != job.owner_id or volume.access != "private" or link.read_only:
+                    raise InvalidContainer("Домашний том недоступен.")
+                home = str(volume.pk)
             mounts.append((volume.storage, str(volume.pk), link.read_only or volume.owner_id != job.owner_id))
         if len(mounts) > 128:
             raise InvalidContainer("Слишком много томов.")
@@ -54,7 +59,7 @@ class ComputeEngine(ContainerEngine):
         if job.assets:
             script = dict(job.assets[0], data=base64.b64encode(job.script.content).decode())
         ports = list(job.connections.filter(released=False).values_list("host_port", "target"))
-        result = self.request("create", ports=ports, id=str(attempt.pk), image=job.image_id, argv=job.argv,
+        result = self.request("create", ports=ports, home=home, id=str(attempt.pk), image=job.image_id, argv=job.argv,
                               sandbox=[job.ssh_login, job.ssh_key] if job.ssh_login else None,
                               script=script, cards=attempt.gpu_ids, cpu=job.vcpus, ram=job.ram_mib, mounts=mounts,
                               seconds=max(1, int((attempt.deadline-timezone.now()).total_seconds())))

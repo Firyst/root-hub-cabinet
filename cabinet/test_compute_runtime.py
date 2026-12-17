@@ -15,6 +15,7 @@ from .task_volumes import save_job_with_volumes
 
 class ComputeTests(TestCase):
     def setUp(self):
+        self.enterContext(patch.object(runtime, "egress_ready", return_value=True))
         self.user = get_user_model().objects.create_user("alice")
         self.other = get_user_model().objects.create_user("bob")
         self.engine = ComputeEngine("compute")
@@ -49,8 +50,23 @@ class ComputeTests(TestCase):
             run.assert_not_called()
             runtime.execute(req)
             args = run.call_args.args
-            self.assertIn("--network=none", args)
+            self.assertIn("--network=pasta:-4,--no-map-gw", args)
             self.assertEqual(args[-2:], ("a"*64, "--privileged"))
+
+    def test_home_requires_writable_sandbox_mount(self):
+        uid = str(uuid4())
+        req = dict(action="create", id=str(uuid4()), image=self.env.image_id, mounts=[],
+                   ram=256, cpu=1, seconds=60, argv=[], home=uid)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(runtime.ROOTS, reliable=Path(tmp)), \
+                patch.object(runtime, "sandbox_args", return_value=[]), patch.object(runtime, "run") as run:
+            (Path(tmp) / uid).mkdir()
+            for sandbox, mounts in ((None, [("reliable", uid, False)]), (["login", "key"], []),
+                                    (["login", "key"], [("reliable", uid, True)])):
+                with self.assertRaises(ValueError):
+                    runtime.execute(req | dict(sandbox=sandbox, mounts=mounts))
+            run.assert_not_called()
+            runtime.execute(req | dict(sandbox=["login", "key"], mounts=[("reliable", uid, False)]))
+            self.assertIn("RH_SANDBOX_HOME=/volumes/" + uid, run.call_args.args)
 
     def test_symlink_and_missing_mount(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(runtime, "run") as run:

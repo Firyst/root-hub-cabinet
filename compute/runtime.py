@@ -91,11 +91,23 @@ def free_ports():
     return free
 
 
+def egress_ready():
+    # Compare the actual kernel rules to the root-owned boot snapshot.
+    try:
+        expected = Path("/run/root-hub-egress.rules").read_bytes()
+        actual = subprocess.run(["/usr/bin/sudo", "-n", "/usr/sbin/nft", "-n", "list", "table", "inet", "rh_compute"],
+                                capture_output=True, timeout=3)
+        return bool(expected and not actual.returncode and actual.stdout == expected)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def network(ports):
-    if not ports:
-        return ["--network=none"]
+    if ports is None:
+        ports = []
     check(isinstance(ports, list) and len(ports) <= 5)
-    args = ["--network=pasta:--splice-only"]
+    args = ["--network=pasta:-4,--no-map-gw", "--dns=1.1.1.1", "--dns=9.9.9.9",
+            "--dns-search=.", "--no-hosts", "--http-proxy=false"]
     if any(type(t) is int and 0 < t < 1024 for _, t in ports):
         args.append("--sysctl=net.ipv4.ip_unprivileged_port_start=0")
     used = set()
@@ -167,6 +179,10 @@ def create(req, name):
         if (storage == "bulk" and not os.path.ismount(root.parent)) or path.resolve() != path or not path.is_dir():
             return dict(returncode=1, stdout="", stderr="Том Compute недоступен.")
         args.extend(["--mount", f"type=bind,source={path},target=/volumes/{uid}" + (",readonly" if readonly else "")])
+    home = req.get("home")
+    if home is not None:
+        check(req.get("sandbox") and any(uid == home and not ro for _, uid, ro in req["mounts"]))
+        args.extend(["--env", f"RH_SANDBOX_HOME=/volumes/{home}"])
     script = req.get("script")
     if script:
         ext = script["ext"]
@@ -214,6 +230,8 @@ def execute(req):
     if action == "discard_script":
         script_file(req["id"]).unlink(missing_ok=True)
         return {}
+    if action in ("create", "start") and not egress_ready():
+        return dict(returncode=1, stdout="", stderr="Не подтверждены правила изоляции сети Compute.")
     if action == "create":
         return create(req, name)
     if action == "start":

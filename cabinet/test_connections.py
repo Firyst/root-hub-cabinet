@@ -86,9 +86,12 @@ class ConnectionsTests(TestCase):
 
 class PortPolicyTests(SimpleTestCase):
     def test_fixed_network(self):
-        self.assertEqual(runtime.network([]), ["--network=none"])
+        base = ["--network=pasta:-4,--no-map-gw", "--dns=1.1.1.1", "--dns=9.9.9.9",
+                "--dns-search=.", "--no-hosts", "--http-proxy=false"]
+        self.assertEqual(runtime.network([]), base)
+        self.assertEqual(runtime.network(None), base)
         self.assertEqual(runtime.network([[41011, 22]]),
-                         ["--network=pasta:--splice-only", "--sysctl=net.ipv4.ip_unprivileged_port_start=0", "--publish", "127.0.0.1:41011:22/tcp"])
+                         base + ["--sysctl=net.ipv4.ip_unprivileged_port_start=0", "--publish", "127.0.0.1:41011:22/tcp"])
         for bad in ([[41010,22]],[[21000,0]],[[21000,True]],[[41011,1]]*2,[[41011+i,1] for i in range(6)]):
             with self.assertRaises(ValueError):
                 runtime.network(bad)
@@ -100,3 +103,18 @@ class PortPolicyTests(SimpleTestCase):
         self.assertEqual(relay.bindings([row]), {41011:uid,41012:uid})
         row["Ports"][0]["host_ip"]="0.0.0.0"
         self.assertEqual(relay.bindings([row]), {})
+
+    @patch("compute.runtime.Path.read_bytes", return_value=b"rules")
+    @patch("compute.runtime.subprocess.run")
+    def test_firewall_verification(self, check, read):
+        check.return_value.returncode = 0
+        check.return_value.stdout = b"rules"
+        self.assertTrue(runtime.egress_ready())
+        check.return_value.stdout = b"changed"
+        self.assertFalse(runtime.egress_ready())
+        read.side_effect = FileNotFoundError
+        with patch.object(runtime, "run") as podman:
+            for action in ("create", "start"):
+                result = runtime.execute(dict(id=str(uuid4()), action=action))
+                self.assertNotEqual(result["returncode"], 0)
+            podman.assert_not_called()

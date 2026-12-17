@@ -53,7 +53,8 @@ class RecipeTests(SimpleTestCase):
             self.assertNotIn("/srv/", str(offline))
             self.assertNotIn("--device", str(offline))
 
-    def test_script_filename_is_not_a_host_path(self):
+    @patch.object(runtime, "egress_ready", return_value=True)
+    def test_script_filename_is_not_a_host_path(self, ready):
         uid = str(uuid4())
         with TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)), \
                 patch.object(runtime, "run", return_value={"returncode": 0}) as run:

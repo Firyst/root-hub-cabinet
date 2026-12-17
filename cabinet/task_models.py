@@ -167,9 +167,14 @@ class TaskJobVolume(models.Model):
     job = models.ForeignKey(TaskJob, on_delete=models.CASCADE, related_name="volume_links")
     volume = models.ForeignKey(TaskVolume, on_delete=models.PROTECT, related_name="job_links")
     read_only = models.BooleanField()
+    is_home = models.BooleanField(default=False)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=("job", "volume"), name="cabinet_task_job_volume")]
+        constraints = [
+            models.UniqueConstraint(fields=("job", "volume"), name="cabinet_task_job_volume"),
+            models.UniqueConstraint(fields=("job",), condition=Q(is_home=True), name="task_one_home"),
+            models.CheckConstraint(condition=Q(is_home=False) | Q(read_only=False), name="task_writable_home"),
+        ]
 
 
 class TaskAttempt(models.Model):

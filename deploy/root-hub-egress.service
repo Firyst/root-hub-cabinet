@@ -1,0 +1,13 @@
+[Unit]
+Description=Root Hub Compute outbound network policy
+After=nftables.service
+Before=root-hub-relay.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/root-hub/egress.nft
+ExecStartPost=/bin/sh -ec '/usr/sbin/nft -n list table inet rh_compute > /run/root-hub-egress.rules'
+
+[Install]
+WantedBy=multi-user.target

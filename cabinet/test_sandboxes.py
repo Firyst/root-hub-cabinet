@@ -61,6 +61,38 @@ class SandboxTests(TestCase):
         self.assertFalse(TaskJob.objects.exists())
         self.free.assert_not_called()
 
+    def test_storage_returns_to_sandbox(self):
+        response = self.client.get(reverse("cabinet:task-volumes"), {"from": "sandbox"})
+        self.assertContains(response, "К созданию песочницы")
+        self.assertContains(self.client.get(self.url), "Домашний каталог")
+
+    def test_persistent_home(self):
+        from django.core.exceptions import ValidationError
+        from .task_volumes import change_access
+        home = TaskVolume.objects.create(owner=self.owner, name="home", storage="reliable", on_compute=True)
+        for extra in ({}, {"volumes": [home.pk]}):
+            self.assertEqual(self.client.post(self.url, self.data | {"home": home.pk} | extra).status_code, 302)
+            job = TaskJob.objects.get(state="queued")
+            self.assertTrue(job.volume_links.get().is_home)
+            with self.assertRaises(ValidationError):
+                change_access(home, "shared")
+            cancel_job(job.pk)
+        self.client.post(self.url, self.data | {"home": home.pk})
+        claim_cpu(uuid4(), "compute", dict(cpus=2, ram_total_mib=2048, ram_free_mib=2048, load=[0]), .7)
+        job = TaskJob.objects.get(state="running")
+        engine = ComputeEngine("compute")
+        with patch.object(engine, "request", return_value=dict(returncode=0, stdout="container")) as request:
+            engine.create(job.attempts.get())
+        self.assertEqual(request.call_args.kwargs["home"], str(home.pk))
+        self.assertContains(self.client.get(reverse("cabinet:task-detail", args=[job.pk])), "Домашний каталог")
+
+    def test_invalid_home(self):
+        for owner, access, remote in ((self.other, "shared", True), (self.owner, "shared", True),
+                                      (self.owner, "private", False), (self.other, "private", True)):
+            home = TaskVolume.objects.create(owner=owner, storage="bulk", on_compute=remote, access=access)
+            self.assertEqual(self.client.post(self.url, self.data | {"home": home.pk}).status_code, 200)
+        self.assertFalse(TaskJob.objects.exists())
+
     def test_launch_and_command(self):
         volume = TaskVolume.objects.create(owner=self.other, name="data", storage="bulk", on_compute=True, access="shared")
         self.assertEqual(self.client.post(self.url, self.data | dict(volumes=[volume.pk], command="foo",

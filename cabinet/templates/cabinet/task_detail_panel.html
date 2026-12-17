@@ -33,10 +33,10 @@
     {% endif %}
     {% if volumes %}
         <div class="task-stack">
-            <h3>Volumes</h3>
+            <h3>Тома</h3>
             {% for link in volumes %}
                 <div class="task-queue-item">
-                    <strong>{{ link.volume.name }}</strong>
+                    <strong>{{ link.volume.name }}{% if link.is_home %} · Домашний каталог ($HOME){% endif %}</strong>
                     <small><code>{{ link.volume.mount_path }}</code> · {% if link.read_only %}Только чтение{% else %}Чтение и запись{% endif %}</small>
                 </div>
             {% endfor %}

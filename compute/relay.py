@@ -40,7 +40,7 @@ async def forward(client, writer):
     try:
         if port in INTERNAL and writer.get_extra_info("peername")[0] != PROXY:
             return
-        reader, upstream = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port), 3)
+        reader, upstream = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port, local_addr=("127.0.0.2", 0)), 3)
         async with asyncio.TaskGroup() as group:
             group.create_task(copy(client, upstream))
             group.create_task(copy(reader, writer))

@@ -65,10 +65,15 @@ class AccountSettings(CabinetView):
 class SandboxForm(forms.ModelForm):
     gpu_count = TaskJobForm.base_fields["gpu_count"]
     volumes = TaskJobForm.base_fields["volumes"]
+    home = forms.ModelChoiceField(
+        label="Домашний каталог", required=False, queryset=None, empty_label="Временный · 64 МиБ вместе с /tmp",
+        help_text="Свой закрытый том подключится автоматически. В нём сохранятся файлы, библиотеки и история команд. "
+                  "Выбирай только доверенный том, его .bashrc может запускать команды.",
+    )
 
     class Meta:
         model = TaskJob
-        fields = ("name", "environment", "gpu_count", "vcpus", "ram_mib", "max_minutes", "volumes")
+        fields = ("name", "environment", "gpu_count", "vcpus", "ram_mib", "max_minutes", "home", "volumes")
         labels = TaskJobForm.Meta.labels | {"max_minutes": "Время работы, мин"}
 
     def __init__(self, *args, owner, **kwargs):
@@ -77,6 +82,8 @@ class SandboxForm(forms.ModelForm):
         self.fields["environment"].queryset = TaskEnvironment.objects.filter(
             owner=None, state="ready", image_id__regex=r"^sha256:[0-9a-f]{64}$")
         self.fields["volumes"].queryset = visible_volumes(owner).filter(on_compute=True).select_related("owner")
+        self.fields["home"].queryset = self.fields["volumes"].queryset.filter(owner=owner, access="private")
+        self.fields["volumes"].label = "Дополнительные тома"
         self.fields["vcpus"].widget.attrs["max"] = 14
         self.fields["ram_mib"].widget.attrs["max"] = 69632
 
@@ -105,7 +112,11 @@ class SandboxForm(forms.ModelForm):
             job.ssh_login = owner.username
             job.ssh_key = owner.ssh_public_key
             job.image_id = job.environment.image_id
-            save_job_with_volumes(job, {volume.pk for volume in self.cleaned_data["volumes"]})
+            home = self.cleaned_data["home"]
+            volumes = {volume.pk for volume in self.cleaned_data["volumes"]}
+            if home:
+                volumes.add(home.pk)
+            save_job_with_volumes(job, volumes, home_id=home.pk if home else None)
             task_connections.reserve(job, [(None, 2222)], free)
         return job
 
