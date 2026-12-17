@@ -1,0 +1,12 @@
+[Unit]
+Description=Root Hub VM TCP port forwarding
+Wants=network-online.target
+After=network-online.target netfilter-persistent.service pve-firewall.service proxmox-firewall.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/root-hub/vm-dnat.sh --apply
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
