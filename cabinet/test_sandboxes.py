@@ -138,3 +138,125 @@ class SandboxReadinessTests(TestCase):
                 free_ports(sandbox_image="ubuntu")
         request.return_value = {"free": [41012], "sandbox_images": ["ubuntu"]}
         self.assertEqual(free_ports(sandbox_image="ubuntu"), {41012})
+
+
+class SnapshotTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user("owner", ssh_public_key=KEY)
+        self.other = get_user_model().objects.create_user("other", ssh_public_key=KEY)
+        self.client.force_login(self.owner)
+        env = TaskEnvironment.objects.create(name="Ubuntu", state="ready", image_id="sha256:"+"a"*64)
+        self.job = TaskJob.objects.create(name="box", owner=self.owner, environment=env,
+                                          image_id=env.image_id, ssh_login="owner", ssh_key=KEY)
+        claim_cpu(uuid4(), "compute", dict(cpus=2, ram_total_mib=2048, ram_free_mib=2048, load=[0]), .7)
+        self.attempt = self.job.attempts.get()
+        self.attempt.container_id = "b"*64
+        self.attempt.save()
+        self.url = reverse("cabinet:sandbox-save", args=[self.job.pk])
+        self.detail = reverse("cabinet:task-detail", args=[self.job.pk])
+        self.env_url = reverse("cabinet:task-environments")
+
+    def test_only_running_owned_sandbox(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(self.url, {"name": "other"}).status_code, 404)
+        self.client.force_login(self.owner)
+        for state, login in (("done", "owner"), ("running", ""), ("stopping", "owner")):
+            TaskJob.objects.filter(pk=self.job.pk).update(state=state, ssh_login=login)
+            self.assertEqual(self.client.post(self.url, {"name": "test"}).status_code, 404)
+        self.assertFalse(self.attempt.snapshots.exists())
+
+    def test_save_and_reuse(self):
+        from .management.commands.task_builds import build_one
+        from .sandboxes import SandboxForm
+        self.assertContains(self.client.get(self.detail), "Сохранить как окружение")
+        self.client.post(self.url, {"name": "   "})
+        self.assertFalse(self.attempt.snapshots.exists())
+        for _ in range(2):
+            self.client.post(self.url, {"name": "my tools", "source": str(uuid4()), "owner": self.other.pk})
+        saved = self.attempt.snapshots.get()
+        self.assertEqual((saved.owner, saved.source_type, saved.source), (self.owner, "snapshot", ""))
+        self.assertNotContains(self.client.get(self.detail), "Сохранить как окружение")
+        digest = "sha256:" + "d"*64
+        with patch("cabinet.management.commands.task_builds.remote_build", return_value=[{"image": digest}]):
+            build_one()
+        saved.refresh_from_db()
+        self.assertEqual(saved.state, "ready")
+        self.assertEqual(self.client.post(self.env_url, dict(action="rebuild", environment=saved.pk)).status_code, 404)
+        data = dict(name="restored", environment=saved.pk, gpu_count=0, vcpus=1, ram_mib=512, max_minutes=5)
+        self.assertFalse(SandboxForm(data, owner=self.other).is_valid())
+        form = SandboxForm(data, owner=self.owner)
+        self.assertTrue(form.is_valid(), form.errors)
+        with patch("cabinet.task_connections.free_ports", return_value={41012}) as check:
+            job = form.save()
+        check.assert_called_once_with(sandbox_image=digest, snapshot=str(saved.pk))
+        self.assertEqual(job.image_id, digest)
+        self.assertEqual(job.ssh_key, KEY)
+        self.client.force_login(self.other)
+        self.assertNotContains(self.client.get(self.env_url), "my tools")
+        self.assertNotContains(self.client.get(reverse("cabinet:task-create")), "my tools")
+
+    def test_snapshot_is_not_an_upload_format(self):
+        self.assertNotContains(self.client.get(self.env_url), 'value="snapshot"')
+        self.client.post(self.env_url, dict(name="evil", base_image="ubuntu:26.04", source_type="snapshot",
+                                            source=str(self.attempt.pk)))
+        self.assertFalse(TaskEnvironment.objects.filter(owner=self.owner).exists())
+
+    def test_finished_before_worker(self):
+        from .management.commands.task_builds import build_one
+        from django.test import override_settings
+        self.client.post(self.url, {"name": "late"})
+        cancel_job(self.job.pk)
+        with override_settings(VOLUME_COMPUTE_HOST="compute"), patch("subprocess.Popen") as popen:
+            build_one()
+            popen.assert_not_called()
+        self.assertEqual(self.attempt.snapshots.get().state, "failed")
+
+    def test_container_policy(self):
+        req = dict(id=str(uuid4()), image=self.job.image_id, argv=[], cpu=1, ram=512, seconds=60, mounts=[])
+        with patch.object(runtime, "sandbox_images", return_value=[req["image"]]), patch.object(runtime, "run") as run:
+            runtime.create(req, "regular")
+            flags = run.call_args.args
+            self.assertIn("--read-only", flags)
+            self.assertIn("--userns=keep-id", flags)
+            self.assertNotIn("--user=0:0", flags)
+            runtime.create(req | dict(sandbox=["owner", KEY], ports=[[41011, 2222]]), "box")
+            flags = run.call_args.args
+            self.assertNotIn("--read-only", flags)
+            self.assertIn("--user=0:0", flags)
+            self.assertIn("--security-opt=no-new-privileges", flags)
+            self.assertIn("--cap-drop=ALL", flags)
+            self.assertFalse(any("SYS_ADMIN" in f or "privileged" in f for f in flags))
+        with patch.object(runtime.os, "geteuid", return_value=0), self.assertRaises(ValueError):
+            runtime.create(req, "box")
+
+    def test_snapshot_image_binding(self):
+        identity = str(uuid4())
+        with patch.object(runtime, "run", return_value=dict(returncode=0, stdout="wrong")):
+            self.assertEqual(list(runtime.sandbox_images(identity)), [])
+        with self.assertRaises(ValueError):
+            list(runtime.sandbox_images("../user"))
+
+    def test_commit_policy(self):
+        from compute import build
+        import json
+        attempt = str(self.attempt.pk)
+        req = dict(source=attempt, kind="snapshot", id=str(uuid4()))
+        labels = {runtime.LABEL: attempt}
+        info = dict(Id="f"*64, Config=dict(Labels=labels), State=dict(Status="running"))
+        with patch.object(build.os.path, "ismount", return_value=True), patch.object(build.shutil, "disk_usage") as disk, \
+                patch.object(build, "image", return_value="f"*64), patch.object(build, "pod") as pod:
+            disk.return_value.free = 20*2**30
+            pod.return_value = json.dumps([info])
+            with self.assertRaises(ValueError):
+                build.build(req, print)
+            for gpu in ("", "gpu"):
+                labels.update({"org.roothub.sandbox": "1", runtime.GPU_LABEL: gpu})
+                pod.return_value = json.dumps([info])
+                build.build(req, lambda _: None)
+                flags = pod.call_args.args
+                self.assertNotIn("--include-volumes", flags)
+                self.assertIn("--pause=false" if gpu else "--pause=true", flags)
+                self.assertIn("ENTRYPOINT []", flags)
+                self.assertIn("LABEL org.roothub.task.gpu=", flags)
+                self.assertIn("ENV RH_SANDBOX_HOME=", flags)

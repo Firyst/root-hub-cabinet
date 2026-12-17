@@ -22,6 +22,12 @@ def remote_build(env, deleting):
            "-oServerAliveCountMax=3", f"-oUserKnownHostsFile={SECRET}/volumes.known_hosts",
            "-i", str(SECRET / "build.key"), "rh-worker@" + host, "build"]
     request = dict(id=str(env.pk), base=env.base_image, kind=env.source_type, source=env.source, delete=deleting)
+    if not deleting and env.source_type == "snapshot":
+        attempt = env.snapshot_attempt
+        if not (attempt and attempt.job.owner_id == env.owner_id and attempt.job.ssh_login
+                and attempt.runtime == "compute" and not attempt.finished_at and attempt.job.state == "running"):
+            raise ValueError("Песочница уже не выполняется. Создай новый снимок из работающей песочницы.")
+        request["source"] = str(attempt.pk)
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         proc.stdin.write(json.dumps(request, ensure_ascii=False).encode() + b"\n")
         proc.stdin.close()

@@ -8,6 +8,7 @@
             <h1>{{ job.name }}</h1>
             <a class="hero-button hero-button-secondary" href="{% url 'cabinet:tasks' %}">{% include 'cabinet/task_icon.html' with icon='back' only %}<span>К задачам</span></a>
         </header>
+        {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
         <div class="node-dashboard" data-task-live="{% url 'cabinet:task-detail-live' job.pk %}">
             {% include "cabinet/task_detail_panel.html" %}
         </div>

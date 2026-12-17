@@ -42,6 +42,30 @@
             {% endfor %}
         </div>
     {% endif %}
+    {% if snapshot %}
+        <div class="task-queue-item">
+            <a href="{% url 'cabinet:task-environments' %}">{{ snapshot.name }} · {{ snapshot.get_state_display }}</a>
+            {% if snapshot.state == 'pending' or snapshot.state == 'building' %}
+                <small>Не останавливай песочницу до завершения сохранения.</small>
+            {% elif snapshot.state == 'failed' %}
+                <small>Проверь журнал в управлении окружениями.</small>
+            {% endif %}
+        </div>
+    {% endif %}
+    {% if job.ssh_login and job.owner_id == user.pk and job.state == 'running' and attempt.container_id and attempt.runtime == 'compute' and snapshot.state != 'pending' and snapshot.state != 'building' %}
+        <details data-task-attempt="save-{{ attempt.pk }}">
+            <summary class="hero-button hero-button-secondary">{% include 'cabinet/task_icon.html' with icon='save' only %}<span>Сохранить как окружение</span></summary>
+            <form method="post" class="management-form management-form--stacked" action="{% url 'cabinet:sandbox-save' job.pk %}">
+                {% csrf_token %}
+                <div class="form-field">
+                    <label for="snapshot-name">Название окружения</label>
+                    <input id="snapshot-name" name="name" value="{{ job.name }}" maxlength="100" required>
+                </div>
+                <p>Сохранятся системные пакеты и изменения файловой системы. Подключённые тома и /tmp останутся отдельно. {% if job.gpu_count %}Снимок GPU создаётся без паузы. Не меняй системные файлы во время сохранения.{% else %}Терминал может временно приостановиться.{% endif %} Заверши установку пакетов и убери токены и пароли из системных файлов.</p>
+                <button class="hero-button hero-button-primary" type="submit">Сохранить</button>
+            </form>
+        </details>
+    {% endif %}
     <div class="management-actions">
         {% if can_cancel %}
             <form method="post" action="{% url 'cabinet:task-cancel' job.pk %}">

@@ -52,7 +52,7 @@ def start(req, name):
     container, = json.loads(info["stdout"])
     labels = container["Config"]["Labels"]
     check(labels.get(LABEL) == req["id"])
-    if GPU_LABEL not in labels:
+    if not labels.get(GPU_LABEL):
         return run("container", "start", name)
     spec = json.loads(labels[GPU_LABEL])
     spec["id"] = req["id"]
@@ -124,8 +124,15 @@ SANDBOX_IMAGES = ("docker.io/library/ubuntu:26.04", "docker.io/library/python:3.
                   "localhost/rh-torch:rocm62")
 
 
-def sandbox_images():
-    for ref in SANDBOX_IMAGES:
+def sandbox_images(snapshot=None):
+    refs = SANDBOX_IMAGES
+    if snapshot is not None:
+        check(str(UUID(snapshot)) == snapshot)
+        refs = ("localhost/rh-env-" + snapshot + ":latest",)
+        label = run("image", "inspect", "--format", '{{index .Labels "org.roothub.snapshot"}}', refs[0])
+        if label["returncode"] or label["stdout"].strip() != snapshot:
+            return
+    for ref in refs:
         result = run("image", "inspect", "--format", "{{.Id}}", ref)
         if not result["returncode"]:
             yield "sha256:" + result["stdout"].strip().removeprefix("sha256:")
@@ -137,11 +144,15 @@ def sandbox_args(req):
     check(len(key) <= 4096 and re.fullmatch(r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]+=*", key))
     (port, target), = req["ports"]
     check(port in range(41011, 41020) and target == 2222 and not req["argv"] and not req.get("script"))
-    check(req["image"] in sandbox_images())
-    return ["--entrypoint=/rh-sandbox", "--mount", f"type=bind,source={SANDBOX_BIN},target=/rh-sandbox,readonly"]
+    check(req["image"] in sandbox_images(req.get("snapshot")))
+    # Root in the rootless user namespace maps to rh-worker. Never use :U on a volume.
+    return ["--user=0:0", "--label=org.roothub.sandbox=1",
+            "--cap-add=SETUID,SETGID,CHOWN,DAC_OVERRIDE,FOWNER",
+            "--entrypoint=/rh-sandbox", "--mount", f"type=bind,source={SANDBOX_BIN},target=/rh-sandbox,readonly"]
 
 
 def create(req, name):
+    check(os.geteuid() != 0)
     image = req["image"]
     check(re.fullmatch(r"sha256:[0-9a-f]{64}", image))
     for key, limit in (("cpu", 14), ("ram", 69632), ("seconds", 604800)):
@@ -150,8 +161,7 @@ def create(req, name):
     check(isinstance(argv, list) and all(isinstance(x, str) and "\0" not in x for x in argv))
     args = ["create", "--name", name, "--label", LABEL + "=" + req["id"],
             "--pull=never", *network(req.get("ports")), "--cap-drop=ALL", "--security-opt=no-new-privileges",
-            "--read-only", "--image-volume=ignore", "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
-            "--userns=keep-id", "--user", f"{os.getuid()}:{os.getgid()}",
+            "--image-volume=ignore", "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
             "--timeout", str(req["seconds"]), "--log-driver=k8s-file", "--log-opt=max-size=256k"]
     if req.get("sandbox"):
         try:
@@ -159,6 +169,8 @@ def create(req, name):
         except ValueError:
             return dict(returncode=1, stdout="", stderr="Проверь базовый образ и параметры SSH песочницы.")
         argv = req["sandbox"]
+    else:
+        args.extend(["--read-only", "--userns=keep-id", "--user", f"{os.getuid()}:{os.getgid()}"])
     cards = req.get("cards", [])
     if cards:
         check(isinstance(cards, list) and len(set(cards)) == len(cards) <= 2)
@@ -178,7 +190,7 @@ def create(req, name):
         path = root / uid
         if (storage == "bulk" and not os.path.ismount(root.parent)) or path.resolve() != path or not path.is_dir():
             return dict(returncode=1, stdout="", stderr="Том Compute недоступен.")
-        args.extend(["--mount", f"type=bind,source={path},target=/volumes/{uid}" + (",readonly" if readonly else "")])
+        args.extend(["--mount", f"type=bind,source={path},target=/volumes/{uid},nosuid,nodev" + (",readonly" if readonly else "")])
     home = req.get("home")
     if home is not None:
         check(req.get("sandbox") and any(uid == home and not ro for _, uid, ro in req["mounts"]))
@@ -213,7 +225,7 @@ def execute(req):
                              timeout=3).returncode == 0)
         result = {"free": free_ports()}
         if req.get("sandbox") and os.access(SANDBOX_BIN, os.X_OK):
-            result["sandbox_images"] = list(sandbox_images())
+            result["sandbox_images"] = list(sandbox_images(req.get("snapshot")))
         return result
     if action == "metrics":
         with open("/proc/meminfo") as f:

@@ -5,14 +5,15 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.shortcuts import redirect
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
 from . import task_connections
 from .provisioning import GUEST_LOGIN
 from .task_forms import TaskJobForm
-from .task_models import TaskEnvironment, TaskJob
+from .task_models import TaskAttempt, TaskEnvironment, TaskJob
 from .task_volumes import save_job_with_volumes, visible_volumes
 from .views import CabinetView
 
@@ -80,7 +81,7 @@ class SandboxForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.owner = owner
         self.fields["environment"].queryset = TaskEnvironment.objects.filter(
-            owner=None, state="ready", image_id__regex=r"^sha256:[0-9a-f]{64}$")
+            Q(owner=None) | Q(owner=owner, source_type="snapshot"), state="ready", image_id__regex=r"^sha256:[0-9a-f]{64}$")
         self.fields["volumes"].queryset = visible_volumes(owner).filter(on_compute=True).select_related("owner")
         self.fields["home"].queryset = self.fields["volumes"].queryset.filter(owner=owner, access="private")
         self.fields["volumes"].label = "Дополнительные тома"
@@ -99,7 +100,8 @@ class SandboxForm(forms.ModelForm):
 
     def save(self):
         job = super().save(commit=False)
-        free = task_connections.free_ports(sandbox_image=job.environment.image_id)
+        free = task_connections.free_ports(sandbox_image=job.environment.image_id,
+                                           snapshot=str(job.environment_id) if job.environment.owner_id else None)
         with transaction.atomic():
             owner = get_user_model().objects.select_for_update().get(pk=self.owner.pk)
             if not owner.ssh_public_key or owner.ssh_public_key != self.owner.ssh_public_key or owner.username != self.owner.username:
@@ -140,3 +142,24 @@ class SandboxCreate(CabinetView):
             else:
                 return redirect("cabinet:task-detail", pk=job.pk)
         return self.render_to_response(self.get_context_data(form=form))
+
+
+class SaveSandbox(CabinetView):
+    http_method_names = ["post"]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        job = get_object_or_404(TaskJob.objects.select_for_update().exclude(ssh_login=""),
+                                pk=pk, owner=request.user, state="running")
+        attempt = get_object_or_404(job.attempts.exclude(container_id=""), runtime=TaskAttempt.Runtime.COMPUTE,
+                                    finished_at=None, stop_reason="")
+        name = request.POST.get("name", "").strip()
+        if not name or len(name) > 100 or "\x00" in name:
+            messages.error(request, "Укажи название окружения от 1 до 100 символов.")
+        elif attempt.snapshots.filter(state__in=("pending", "building")).exists():
+            messages.error(request, "Окружение уже сохраняется.")
+        else:
+            TaskEnvironment.objects.create(owner=request.user, name=name, source_type="snapshot",
+                                           snapshot_attempt=attempt, base_image=job.environment.name)
+            messages.success(request, "Сохранение в очереди. Оставь песочницу запущенной до завершения.")
+        return redirect("cabinet:task-detail", pk=pk)

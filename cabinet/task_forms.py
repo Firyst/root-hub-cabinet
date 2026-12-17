@@ -17,7 +17,7 @@ class TaskEnvironmentForm(forms.Form):
         (PYTHON, "Python 3.12 · slim"), ("ubuntu:26.04", "Ubuntu 26.04"),
         ("localhost/rh-torch:rocm62", "PyTorch 2.5.1 · ROCm 6.2"),
     ])
-    source_type = forms.ChoiceField(label="Формат", choices=TaskEnvironment.Source.choices)
+    source_type = forms.ChoiceField(label="Формат", choices=[item for item in TaskEnvironment.Source.choices if item[0] != "snapshot"])
     recipe = forms.FileField(label="Файл сборки", help_text="Текстовый файл UTF-8 до 64 КиБ.")
 
     def clean_recipe(self):

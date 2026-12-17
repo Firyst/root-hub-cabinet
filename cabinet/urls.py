@@ -9,7 +9,7 @@ from .task_views import (
 )
 from .task_volume_views import TaskVolumeAccessView, TaskVolumeClearView, TaskVolumesView, VolumeUsageView
 from . import routes
-from .sandboxes import AccountSettings, SandboxCreate
+from .sandboxes import AccountSettings, SandboxCreate, SaveSandbox
 from .volume_browser import VolumeBrowser
 from . import storage_health
 from .compute_api import heartbeat
@@ -47,6 +47,7 @@ urlpatterns = [
     path("tasks/volumes/<uuid:pk>/access/", TaskVolumeAccessView.as_view(), name="task-volume-access"),
     path("tasks/volumes/<uuid:pk>/clear/", TaskVolumeClearView.as_view(), name="task-volume-clear"),
     path("tasks/environments/", TaskEnvironmentsView.as_view(), name="task-environments"),
+    path("tasks/<uuid:pk>/save/", SaveSandbox.as_view(), name="sandbox-save"),
     path("tasks/<uuid:pk>/", TaskDetailView.as_view(), name="task-detail"),
     path("tasks/<uuid:pk>/live/", TaskDetailLiveView.as_view(), name="task-detail-live"),
     path("tasks/<uuid:pk>/cancel/", TaskCancelView.as_view(), name="task-cancel"),

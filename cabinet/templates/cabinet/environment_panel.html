@@ -11,11 +11,13 @@
         {% endif %}
         {% if env.state == 'ready' or env.state == 'failed' %}
             <div class="management-actions">
+                {% if env.source_type != "snapshot" %}
                 <form method="post">
                     {% csrf_token %}
                     <input type="hidden" name="environment" value="{{ env.pk }}">
                     <button class="hero-button hero-button-secondary" name="action" value="rebuild">{% include 'cabinet/task_icon.html' with icon='environment' only %}<span>Пересобрать</span></button>
                 </form>
+                {% endif %}
                 <details data-task-attempt="delete-{{ env.pk }}">
                     <summary>Удалить</summary>
                     <form class="task-stack" method="post">

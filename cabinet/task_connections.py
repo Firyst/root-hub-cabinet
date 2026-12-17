@@ -36,11 +36,11 @@ def parse(data):
     return rows
 
 
-def free_ports(sandbox_image=None):
+def free_ports(sandbox_image=None, snapshot=None):
     from .compute_runtime import ComputeEngine
     from .task_runtime import RuntimeUnavailable
     try:
-        response = ComputeEngine("compute").request("ports", sandbox=bool(sandbox_image))
+        response = ComputeEngine("compute").request("ports", sandbox=bool(sandbox_image), snapshot=snapshot)
         if sandbox_image and sandbox_image not in response.get("sandbox_images", []):
             raise ValidationError("На Compute не установлена поддержка песочниц или недоступен выбранный образ.")
         return set(response["free"])

@@ -12,6 +12,7 @@ class TaskEnvironment(models.Model):
     class Source(models.TextChoices):
         REQUIREMENTS = "requirements", "requirements.txt"
         DOCKERFILE = "dockerfile", "Dockerfile"
+        SNAPSHOT = "snapshot", "Из песочницы"
 
     class State(models.TextChoices):
         PENDING = "pending", "Ожидает сборки"
@@ -27,6 +28,8 @@ class TaskEnvironment(models.Model):
     base_image = models.CharField(max_length=120, default=BASE_IMAGE)
     source_type = models.CharField(max_length=16, choices=Source.choices)
     source = models.TextField(blank=True)
+    snapshot_attempt = models.ForeignKey("TaskAttempt", null=True, editable=False,
+                                         on_delete=models.PROTECT, related_name="snapshots")
     state = models.CharField(max_length=8, choices=State.choices, default=State.PENDING)
     image_id = models.CharField(max_length=100, blank=True)
     build_log = models.TextField(blank=True)

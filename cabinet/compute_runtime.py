@@ -42,6 +42,12 @@ class ComputeEngine(ContainerEngine):
         job = attempt.job
         if any("\0" in arg for arg in job.argv):
             raise InvalidContainer("Недопустимый символ в команде.")
+        snapshot = None
+        if job.ssh_login and job.environment.owner_id is not None:
+            env = job.environment
+            if env.owner_id != job.owner_id or env.source_type != "snapshot" or env.image_id != job.image_id:
+                raise InvalidContainer("Окружение песочницы недоступно.")
+            snapshot = str(env.pk)
         home = None
         mounts = []
         for link in job.volume_links.select_related("volume"):
@@ -59,7 +65,7 @@ class ComputeEngine(ContainerEngine):
         if job.assets:
             script = dict(job.assets[0], data=base64.b64encode(job.script.content).decode())
         ports = list(job.connections.filter(released=False).values_list("host_port", "target"))
-        result = self.request("create", ports=ports, home=home, id=str(attempt.pk), image=job.image_id, argv=job.argv,
+        result = self.request("create", ports=ports, home=home, snapshot=snapshot, id=str(attempt.pk), image=job.image_id, argv=job.argv,
                               sandbox=[job.ssh_login, job.ssh_key] if job.ssh_login else None,
                               script=script, cards=attempt.gpu_ids, cpu=job.vcpus, ram=job.ram_mib, mounts=mounts,
                               seconds=max(1, int((attempt.deadline-timezone.now()).total_seconds())))

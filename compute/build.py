@@ -133,7 +133,33 @@ def step(name, args, log):
         time.sleep(1)
 
 
+def snapshot(req, log):
+    attempt = req["source"]
+    require(str(UUID(attempt)) == attempt)
+    require(os.path.ismount(BULK) and shutil.disk_usage(BULK).free > 8*2**30, "Проверь диск Compute.")
+    name = "root-hub-task-" + attempt
+    container, = json.loads(pod("container", "inspect", name))
+    labels = container["Config"]["Labels"]
+    require(labels.get("org.roothub.task.attempt") == attempt and labels.get("org.roothub.sandbox") == "1"
+            and container["State"]["Status"] == "running", "Нужна работающая песочница.")
+    identity = container["Id"]
+    require(re.fullmatch("[a-f0-9]{64}", identity))
+    target = "localhost/rh-env-" + req["id"] + ":latest"
+    log("Сохранение системного слоя без подключённых томов…")
+    # No --include-volumes. Replace SSH configuration and per-attempt labels.
+    changes = ["ENTRYPOINT []", 'CMD ["/bin/bash"]', "USER 1000:1000", "WORKDIR /",
+               "ENV RH_SANDBOX_HOME=", "LABEL org.roothub.task.attempt=", "LABEL org.roothub.task.gpu=",
+               "LABEL org.roothub.sandbox=", "LABEL org.roothub.snapshot=" + req["id"]]
+    flags = [arg for change in changes for arg in ("--change", change)]
+    # GPU jobs are supervised by systemd with Podman cgroups disabled.
+    pause = "--pause=false" if labels.get("org.roothub.task.gpu") else "--pause=true"
+    pod("commit", "--quiet", pause, *flags, identity, target, timeout=300)
+    return "sha256:" + image(target)
+
+
 def build(req, log):
+    if req["kind"] == "snapshot":
+        return snapshot(req, log)
     base = req["base"]
     packages, commands, cmd = recipe(base, req["kind"], req["source"])
     require(os.path.ismount(BULK) and shutil.disk_usage(BULK).free > 8*2**30, "Проверь диск Compute.")

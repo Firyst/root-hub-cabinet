@@ -98,6 +98,8 @@ def task_detail(owner, pk):
     attempts = list(job.attempts.all())
     return {
         "job": job, "attempt": attempts[0] if attempts else None, "attempts": attempts,
+        "snapshot": (attempts[0].snapshots.filter(owner=owner).exclude(state="archived").order_by("-created_at").first()
+                     if attempts and job.ssh_login and job.owner_id == owner.pk else None),
         "volumes": job.volume_links.select_related("volume").order_by("volume__name"),
         "can_cancel": job.state in (*ACTIVE_STATES, TaskJob.State.QUEUED),
     }
@@ -182,6 +184,8 @@ class TaskEnvironmentsView(CabinetView):
         except ValidationError:
             raise Http404
         if action not in ("delete", "rebuild") or env.state not in ("ready", "failed"):
+            raise Http404
+        if action == "rebuild" and env.source_type == "snapshot":
             raise Http404
         if env.taskjob_set.filter(state__in=UNFINISHED).exists():
             messages.error(request, "Дождись завершения задач с этим окружением.")
