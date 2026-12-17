@@ -119,3 +119,8 @@ HOST_STORAGE_DIGEST = os.environ.get("HOST_STORAGE_DIGEST", "")
 
 # Empty until the restricted SSH key is installed.
 VOLUME_COMPUTE_HOST = os.environ.get("VOLUME_COMPUTE_HOST", "")
+
+# Pin the reverse proxy to VM101 even if Proxmox reuses the VMID.
+TASK_COMPUTE_UUID = os.environ.get("TASK_COMPUTE_UUID", "").lower()
+if not re.fullmatch(r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}", TASK_COMPUTE_UUID):
+    TASK_COMPUTE_UUID = ""

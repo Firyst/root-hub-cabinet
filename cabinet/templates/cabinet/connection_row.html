@@ -1,0 +1,15 @@
+<div class="connection-row">
+    <label class="form-field">Тип
+        <select name="kind">
+            <option value="tcp">TCP-порт</option>
+            <option value="https"{% if kind == 'https' %} selected{% endif %}>HTTPS-домен</option>
+        </select>
+    </label>
+    <label class="form-field"><span data-label>Входящий порт</span>
+        <input name="address" required value="{{ address }}" autocomplete="off">
+    </label>
+    <label class="form-field">Порт назначения
+        <input name="target" type="number" required min="1" max="65535" placeholder="8080" value="{{ target }}">
+    </label>
+    <button type="button" class="file-remove" aria-label="Удалить подключение" data-remove>{% include 'cabinet/task_icon.html' with icon='clear' only %}</button>
+</div>

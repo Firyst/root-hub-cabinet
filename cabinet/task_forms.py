@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from compute.build import PYTHON, recipe
 
+from . import task_connections
 from .task_models import BASE_IMAGE, TaskEnvironment, TaskJob, TaskQuota, TaskScript, TaskVolume
 from .task_volumes import save_job_with_volumes, visible_volumes
 
@@ -82,6 +83,12 @@ class TaskJobForm(forms.ModelForm):
     def __init__(self, *args, owner, **kwargs):
         super().__init__(*args, **kwargs)
         self.owner = owner
+        self.connections = []
+        if not self.data.get("container_port"):
+            self.fields.pop("container_port")
+            self.fields.pop("protocol")
+        if hasattr(self.data, "getlist"):
+            self.connections = list(zip(*(self.data.getlist(k)[:5] for k in ("kind", "address", "target"))))
         access = Q(owner=owner) | Q(owner__isnull=True)
         self.fields["environment"].queryset = TaskEnvironment.objects.filter(access, state=TaskEnvironment.State.READY)
         self.fields["volumes"].queryset = visible_volumes(owner).select_related("owner")
@@ -112,6 +119,9 @@ class TaskJobForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        self.routes = task_connections.parse(self.data) if hasattr(self.data, "getlist") else []
+        if self.routes and cleaned.get("container_port"):
+            raise forms.ValidationError("Не смешивай старый и новый формат подключения.")
         script = cleaned.get("script")
         env = cleaned.get("environment")
         if script and env and script["ext"] != "sh":
@@ -125,8 +135,12 @@ class TaskJobForm(forms.ModelForm):
         except ValueError as error:
             raise forms.ValidationError("Проверьте кавычки в команде.") from error
 
-    @transaction.atomic
     def save(self):
+        free = task_connections.free_ports() if self.routes else set()
+        return self.save_reserved(free)
+
+    @transaction.atomic
+    def save_reserved(self, free):
         job = super().save(commit=False)
         current = TaskEnvironment.objects.select_for_update().filter(pk=job.environment_id, state="ready").first()
         if not current or current.image_id != job.environment.image_id:
@@ -142,6 +156,7 @@ class TaskJobForm(forms.ModelForm):
             job.argv = runner + ["/rh-script." + script["ext"], *job.argv]
         volume_ids = {volume.pk for volume in self.cleaned_data["volumes"]}
         save_job_with_volumes(job, volume_ids)
+        task_connections.reserve(job, self.routes, free)
         if script:
             TaskScript.objects.create(job=job, content=content)
         return job

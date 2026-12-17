@@ -141,7 +141,7 @@ class TaskCreateView(CabinetView):
             try:
                 job = form.save()
             except ValidationError as error:
-                form.add_error("volumes", error)
+                form.add_error(None, error)
             else:
                 return redirect("cabinet:task-detail", pk=job.pk)
         return self.render_to_response(self.get_context_data(form=form))

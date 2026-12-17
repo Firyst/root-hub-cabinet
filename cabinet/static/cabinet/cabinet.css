@@ -1614,3 +1614,25 @@
     border: none;
 }
 .file-remove:hover { color: #ff9898; }
+
+.connection-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) auto;
+    gap: 0.8rem;
+    align-items: end;
+    padding-block: 0.6rem;
+    border-bottom: 1px solid var(--line);
+}
+.management-choice-field .connection-row label {
+    display: grid;
+    min-width: 0;
+    padding: 0;
+}
+.connection-row :is(input, select) { min-width: 0; }
+.connection-row button { min-height: 2.875rem; }
+#add-connection { justify-self: start; }
+@media (max-width: 760px) {
+    .connection-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .connection-row label { grid-column: 1; }
+    .connection-row button { grid-row: 1; grid-column: 2; }
+}

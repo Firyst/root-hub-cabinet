@@ -50,6 +50,7 @@ class TaskQuota(models.Model):
 class TaskNode(models.Model):
     """Scheduling lock and last telemetry for the single worker VM."""
 
+    reserved_domains = models.JSONField(default=list, editable=False)
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     worker_id = models.UUIDField(null=True, editable=False)
     lease_until = models.DateTimeField(null=True, editable=False)
@@ -253,3 +254,19 @@ class VolumeImport(models.Model):
 class TaskScript(models.Model):
     job = models.OneToOneField(TaskJob, primary_key=True, related_name="script", on_delete=models.CASCADE)
     content = models.BinaryField()
+
+
+class TaskConnection(models.Model):
+    job = models.ForeignKey(TaskJob, related_name="connections", on_delete=models.CASCADE)
+    domain = models.CharField(max_length=63, blank=True)
+    host_port = models.PositiveIntegerField()
+    target = models.PositiveIntegerField()
+    revision = models.UUIDField(default=uuid.uuid4, unique=True)
+    status = models.CharField(max_length=12, default="queued")
+    released = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["host_port"], condition=Q(released=False), name="task_port_lease"),
+            models.UniqueConstraint(fields=["domain"], condition=Q(released=False) & ~Q(domain=""), name="task_dns_lease"),
+        ]

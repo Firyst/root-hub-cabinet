@@ -22,6 +22,8 @@ def canonical(value):
 
 def validate(row):
     if not (isinstance(row, dict) and row.keys() == {"name", "vmid", "port", "uuid", "revision", "remove"}
-            and valid_name(row["name"]) and valid_target(row["vmid"], row["port"])
+            and valid_name(row["name"]) and (valid_target(row["vmid"], row["port"])
+                or (type(row["vmid"]) is int and row["vmid"] == 101
+                    and type(row["port"]) is int and 21000 <= row["port"] < 21100))
             and type(row["remove"]) is bool and canonical(row["uuid"]) and canonical(row["revision"])):
         raise ValueError("Invalid route")

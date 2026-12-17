@@ -1,4 +1,6 @@
 {% extends "cabinet/layout.html" %}
+{% load static %}
+{% block scripts %}<script defer src="{% static 'cabinet/connections.js' %}"></script>{% endblock %}
 {% block title %}Создать задачу{% endblock %}
 {% block content %}
     <section class="cabinet-section management-panel">
@@ -13,6 +15,19 @@
         <form enctype="multipart/form-data" class="management-form management-form--stacked" method="post">
             {% csrf_token %}
             {% include "cabinet/management_fields.html" with form=form only %}
+            <fieldset class="form-field management-choice-field">
+                <legend>Подключения</legend>
+                <div id="connections" class="task-stack">
+                    {% for kind,address,target in form.connections %}
+                        {% include 'cabinet/connection_row.html' %}
+                    {% endfor %}
+                </div>
+                <template id="connection-template">{% include 'cabinet/connection_row.html' only %}</template>
+                <button class="hero-button hero-button-secondary" type="button" id="add-connection">
+                    {% include 'cabinet/task_icon.html' with icon='add' only %}<span>Добавить подключение</span>
+                </button>
+                <small>До пяти подключений. TCP 41011–41019 или поддомен root-hub.ru. Для HTTPS приложение должно принимать HTTP. Сервис будет публичным, настрой авторизацию.</small>
+            </fieldset>
             <button class="hero-button hero-button-primary" type="submit">{% include 'cabinet/task_icon.html' with icon='add' only %}<span>Добавить в очередь</span></button>
         </form>
     </section>

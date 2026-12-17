@@ -53,7 +53,8 @@ class ComputeEngine(ContainerEngine):
         script = None
         if job.assets:
             script = dict(job.assets[0], data=base64.b64encode(job.script.content).decode())
-        result = self.request("create", id=str(attempt.pk), image=job.image_id, argv=job.argv,
+        ports = list(job.connections.filter(released=False).values_list("host_port", "target"))
+        result = self.request("create", ports=ports, id=str(attempt.pk), image=job.image_id, argv=job.argv,
                               script=script, cards=attempt.gpu_ids, cpu=job.vcpus, ram=job.ram_mib, mounts=mounts,
                               seconds=max(1, int((attempt.deadline-timezone.now()).total_seconds())))
         if result["returncode"]:

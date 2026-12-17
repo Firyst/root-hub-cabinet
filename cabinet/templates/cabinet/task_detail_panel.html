@@ -17,6 +17,15 @@
         {% if job.assets.0.ext %}<div><dt>Скрипт</dt><dd>{{ job.assets.0.name }}</dd></div>{% endif %}
         <div><dt>Ресурсы</dt><dd>{{ job.gpu_count }} GPU · {{ job.vcpus }} vCPU · {{ job.ram_mib }} МиБ</dd></div>
     </dl>
+    {% if job.connections.all %}
+        <h3>Подключения</h3>
+        {% for link in job.connections.all %}
+            <div class="task-queue-item">
+                <strong>{% if link.domain %}https://{{ link.domain }}.root-hub.ru{% else %}root-hub.ru:{{ link.host_port|unlocalize }}{% endif %} → {{ link.target|unlocalize }}</strong>
+                <small>{% if link.released %}Закрыто{% elif link.status == 'active' %}Опубликовано{% elif link.status == 'queued' %}Зарезервировано{% elif link.status == 'removing' %}Отключается{% elif link.status == 'pending' %}Настраивается HTTPS{% else %}Ошибка публикации{% endif %}</small>
+            </div>
+        {% endfor %}
+    {% endif %}
     {% if volumes %}
         <div class="task-stack">
             <h3>Volumes</h3>

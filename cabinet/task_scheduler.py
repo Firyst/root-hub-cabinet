@@ -115,7 +115,10 @@ def start_attempt(job, worker_id, now, deadline, devices, port, runtime):
 
 
 def finish_attempt(attempt, now, state, reason, exit_code):
+    from .task_connections import release_connections
     job = attempt.job
+    if state != State.QUEUED:
+        release_connections(job)
     attempt.finished_at = now
     attempt.exit_code = exit_code
     attempt.outcome = reason
@@ -146,6 +149,8 @@ def cancel_job(job_id, *, now=None):
     now = now or timezone.now()
     job = TaskJob.objects.get(pk=job_id)
     if job.state == State.QUEUED:
+        from .task_connections import release_connections
+        release_connections(job)
         job.state = State.CANCELLED
         job.finished_at = now
         job.wait_reason = ""
@@ -208,6 +213,9 @@ def schedule(worker_id, now, metrics, devices, cpu_threshold, ports, *, runtime=
     admission_metrics = metrics.copy()
     queued = list(TaskJob.objects.filter(state=State.QUEUED).order_by("priority", "created_at", "pk"))
     for job in queued:
+        if runtime != TaskAttempt.Runtime.COMPUTE and job.connections.exists():
+            wait_for(job, "Для подключений нужен Compute.")
+            continue
         if runtime != TaskAttempt.Runtime.MOCK:
             if (job.gpu_count and runtime != TaskAttempt.Runtime.COMPUTE) or job.container_port is not None:
                 wait_for(job, "Для задачи нужен воркер с GPU или поддержкой проброса портов.")

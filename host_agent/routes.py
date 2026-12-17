@@ -12,10 +12,10 @@ import tempfile
 import time
 
 if __package__:
-    from .policy import validate
+    from .policy import validate, valid_name
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from policy import validate
+    from policy import validate, valid_name
 
 BASE = Path("/run/root-hub-routes")
 CONF = BASE / "routes.conf"
@@ -191,6 +191,7 @@ def reconcile():
             exchange(json.dumps(dict.fromkeys(results, "error")).encode())
         raise
     if online:
+        results["_reserved"] = sorted(name for name in reserved if valid_name(name))
         exchange(json.dumps(results).encode())
 
 

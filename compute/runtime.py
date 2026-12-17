@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -73,6 +74,39 @@ def run(*args):
     return dict(returncode=result.returncode, stdout=result.stdout, stderr=result.stderr)
 
 
+PORTS = (*range(41011, 41020), *range(21000, 21100))
+
+
+def free_ports():
+    free = []
+    for port in PORTS:
+        try:
+            for ip in ("127.0.0.1", "192.168.100.101"):
+                with socket.socket() as sock:
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    sock.bind((ip, port))
+            free.append(port)
+        except OSError:
+            continue
+    return free
+
+
+def network(ports):
+    if not ports:
+        return ["--network=none"]
+    check(isinstance(ports, list) and len(ports) <= 5)
+    args = ["--network=pasta:--splice-only"]
+    if any(type(t) is int and 0 < t < 1024 for _, t in ports):
+        args.append("--sysctl=net.ipv4.ip_unprivileged_port_start=0")
+    used = set()
+    for port, target in ports:
+        check(type(port) is int and port in PORTS and port not in used)
+        check(type(target) is int and 1 <= target <= 65535)
+        used.add(port)
+        args.extend(["--publish", f"127.0.0.1:{port}:{target}/tcp"])
+    return args
+
+
 def create(req, name):
     image = req["image"]
     check(re.fullmatch(r"sha256:[0-9a-f]{64}", image))
@@ -81,7 +115,7 @@ def create(req, name):
     argv = req["argv"]
     check(isinstance(argv, list) and all(isinstance(x, str) and "\0" not in x for x in argv))
     args = ["create", "--name", name, "--label", LABEL + "=" + req["id"],
-            "--pull=never", "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "--pull=never", *network(req.get("ports")), "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--read-only", "--image-volume=ignore", "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
             "--userns=keep-id", "--user", f"{os.getuid()}:{os.getgid()}",
             "--timeout", str(req["seconds"]), "--log-driver=k8s-file", "--log-opt=max-size=256k"]
@@ -130,6 +164,10 @@ def script_file(uid):
 
 def execute(req):
     action = req["action"]
+    if action == "ports":
+        check(subprocess.run(["/usr/bin/systemctl", "is-active", "--quiet", "root-hub-relay.service"],
+                             timeout=3).returncode == 0)
+        return {"free": free_ports()}
     if action == "metrics":
         with open("/proc/meminfo") as f:
             mem = {line.split(":")[0]: int(line.split()[1])//1024 for line in f if line.startswith(("MemAvailable:", "MemTotal:"))}

@@ -18,6 +18,8 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from host_agent.policy import valid_name, valid_target
 from .models import VMRoute, VirtualMachine
+from .task_models import TaskConnection
+from .task_scheduler import lock_node
 
 
 @login_required
@@ -43,16 +45,18 @@ def configure(request, pk):
         route.save()
         messages.success(request, "Домен отключается. Дождись подтверждения агента.")
     elif action == "save":
+        node = lock_node()
         name = request.POST.get("name", "")
         raw = request.POST.get("port", "")
         port = int(raw) if re.fullmatch("[1-9][0-9]{0,4}", raw) else 0
-        if not valid_name(name):
+        if not valid_name(name) or name in node.reserved_domains:
             messages.error(request, "Имя зарезервировано или содержит недопустимые символы.")
         elif not valid_target(vm.vmid, port) or not vm.proxmox_uuid:
             messages.error(request, "Проверь порт (1–65535) и привязку ВМ.")
         elif route and name != route.name:
             messages.error(request, "Сначала отключи старый домен.")
-        elif vm.subdomain or VirtualMachine.objects.filter(subdomain__iexact=name).exists():
+        elif (vm.subdomain or VirtualMachine.objects.filter(subdomain__iexact=name).exists()
+              or TaskConnection.objects.filter(domain=name, released=False).exists()):
             messages.error(request, "Имя уже используется.")
         else:
             try:
@@ -95,17 +99,37 @@ def sync(request):
              "revision": str(row.revision), "remove": row.remove or row.machine.vmid != row.vmid
              or row.machine.proxmox_uuid != row.identity}
             for row in VMRoute.objects.select_related("machine").order_by("name")
+        ] + [
+            {"name": row.domain, "port": row.host_port, "vmid": 101, "uuid": settings.TASK_COMPUTE_UUID,
+             "revision": str(row.revision), "remove": row.status == "removing"}
+            for row in TaskConnection.objects.filter(released=False).exclude(domain="").exclude(status="queued")
+            if settings.TASK_COMPUTE_UUID
         ]})
     try:
         if request.content_type != "application/json" or len(request.body) > 65536:
             raise ValueError
         results = json.loads(request.body)
-        if not isinstance(results, dict) or len(results) > 512:
+        if not isinstance(results, dict):
+            raise ValueError
+        reserved = results.pop("_reserved", None)
+        if len(results) > 512:
             raise ValueError
         with transaction.atomic():
+            if reserved is not None:
+                if not isinstance(reserved, list) or len(reserved) > 512 or not all(map(valid_name, reserved)):
+                    raise ValueError
+                node = lock_node()
+                if node.reserved_domains != reserved:
+                    node.reserved_domains = reserved
+                    node.save(update_fields=["reserved_domains"])
             for revision, state in results.items():
                 if str(uuid.UUID(revision)) != revision:
                     raise ValueError
+                leases = TaskConnection.objects.filter(revision=revision, released=False)
+                if state == "removed":
+                    leases.filter(status="removing").update(status="closed", released=True)
+                elif state in ("active", "blocked", "error"):
+                    leases.exclude(status="removing").exclude(status="queued").update(status=state)
                 rows = VMRoute.objects.filter(revision=revision)
                 if state == "removed":
                     rows.filter(remove=True).delete()

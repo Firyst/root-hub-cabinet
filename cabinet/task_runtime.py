@@ -229,6 +229,10 @@ def advance_cpu(engine, worker_id, attempt_id):
     except InvalidContainer as error:
         result = State.FAILED, f"Ошибка подготовки контейнера. {str(error)[:125]}", None
         record_log(attempt, str(error))
+    if result is None and attempt.container_id and not attempt.stop_reason:
+        connections = attempt.job.connections.filter(status="queued")
+        connections.filter(domain="").update(status="active")
+        connections.exclude(domain="").update(status="pending")
     if result is not None:
         finish_attempt(attempt, now, *result)
 
