@@ -1,0 +1,20 @@
+[Unit]
+Description=Limit the two Root Hub Radeon VII cards to 120 W each
+After=systemd-modules-load.service
+Before=root-hub-gpu-sensors.service
+StartLimitIntervalSec=120
+StartLimitBurst=20
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/root-hub/gpu_power.sh
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

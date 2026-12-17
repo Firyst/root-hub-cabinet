@@ -4,6 +4,11 @@ cd "$(dirname "$0")/.."
 (( EUID == 0 )) || { echo "Run with sudo on Compute"; exit 1; }
 id rh-worker >/dev/null
 install -d -m 755 -o root -g root /opt/root-hub
+install -o root -g root -m 644 compute/gpu_power.sh /opt/root-hub/gpu_power.sh
+install -m 644 deploy/root-hub-gpu-power.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable root-hub-gpu-power.service
+systemctl restart root-hub-gpu-power.service
 tmp=$(mktemp)
 trap 'rm -f -- "$tmp"' EXIT
 echo 'rh-worker ALL=(root) NOPASSWD: /opt/root-hub/gpu_start.py ""' > "$tmp"

@@ -9,6 +9,12 @@
 pasta. При ошибке Failed to set up tap device in namespace обнови обработчик
 через deploy/gpu.sh. В пользовательский контейнер это устройство не передаётся.
 
+При старте Compute служба root-hub-gpu-power.service проверяет обе Radeon VII
+по PCI-адресам и снижает PPT до 120 Вт, сохраняя более строгий лимит. Если
+драйвер ещё не готов, systemd повторяет попытки. После сброса драйвера без
+перезагрузки ВМ выполни `sudo systemctl restart root-hub-gpu-power.service`.
+Проверить результат можно через `journalctl -u root-hub-gpu-power -b`.
+
 ## Обновление
 
 После публикации коммитов на Compute из каталога проекта выполни
