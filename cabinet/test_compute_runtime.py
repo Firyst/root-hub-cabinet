@@ -188,3 +188,59 @@ class ComputeTests(TestCase):
                     self.assertEqual(module.radeon_cards(driver), CARDS if slot == CARDS[1] else ())
             (dev / "device").write_text("0x1234")
             self.assertEqual(runtime.radeon_cards(driver), CARDS)
+
+
+class ThermalTests(TestCase):
+    def setUp(self):
+        from compute import gpu_start
+        self.guard = gpu_start
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.since = {}
+        for card in CARDS:
+            hw = self.root / card / "hwmon/hwmon0"
+            hw.mkdir(parents=True)
+            (hw / "power1_cap").write_text("120000000")
+            for i, label in enumerate(("edge", "junction", "mem"), 1):
+                (hw / f"temp{i}_label").write_text(label)
+                (hw / f"temp{i}_input").write_text("30000")
+
+    def sample(self, second, card=0, index=2, value=95000):
+        hw = self.root / CARDS[card] / "hwmon/hwmon0"
+        (hw / f"temp{index}_input").write_text(str(value))
+        with patch.object(self.guard.time, "monotonic", return_value=second):
+            self.guard.cool(CARDS, self.since, self.root)
+
+    def test_timers_are_per_card_and_sensor_and_reset_on_cooling(self):
+        self.sample(0)
+        self.sample(2, value=94999)
+        self.sample(3, card=1)
+        self.sample(4, index=3, value=85000)
+        self.sample(5.9)
+        with self.assertRaisesRegex(self.guard.ProtectionError, "04:00.0.*hotspot 95.*3 с"):
+            self.sample(6)
+
+    def test_immediate_limits_and_missing_sensor(self):
+        for i, limit in enumerate((90000, 100000, 90000), 1):
+            with self.assertRaisesRegex(self.guard.ProtectionError, "аварийный"):
+                self.sample(0, index=i, value=limit)
+            self.sample(1, index=i, value=30000)
+        with self.assertRaisesRegex(self.guard.ProtectionError, "недостоверные"):
+            self.sample(2, value=0)
+
+    def test_no_grace_at_admission(self):
+        self.sample(0, index=3, value=85000)
+        with self.assertRaisesRegex(self.guard.ProtectionError, "HBM.*порог запуска"):
+            self.guard.cool(CARDS, pci=self.root)
+
+    def test_reason_is_scoped_to_attempt_and_removed(self):
+        import json
+        import os
+        uid = str(uuid4())
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root)), patch("sys.stderr"), \
+                patch.object(runtime, "run", return_value=dict(returncode=0, stdout="[{}]")):
+            self.guard.report_stop(uid, self.guard.ProtectionError("Защита GPU 03"))
+            self.assertFalse(runtime.stop_reason(str(uuid4())))
+            reply = runtime.execute(dict(action="inspect", id=uid))
+            self.assertEqual(json.loads(reply["stdout"])[0]["RootHubProtection"], "Защита GPU 03")
+            runtime.execute(dict(action="rm", id=uid))
+            self.assertFalse(runtime.stop_file(uid).exists())

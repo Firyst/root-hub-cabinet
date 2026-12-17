@@ -46,11 +46,24 @@ def available():
             hw, = (device / "hwmon").glob("hwmon*")
             temperatures = [int((hw / f"temp{i}_input").read_text()) for i in (1, 2, 3)]
             if (0 < int((hw / "power1_cap").read_text()) <= 120000000 and
-                    all(0 < t < limit for t, limit in zip(temperatures, (65000, 75000, 65000)))):
+                    all(0 < t < limit for t, limit in zip(temperatures, (85000, 95000, 85000)))):
                 cards.append(card)
         except (OSError, ValueError):
             continue
     return cards
+
+
+def stop_file(uid):
+    check(str(UUID(uid)) == uid)
+    return Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / ("rh-stop-" + uid)
+
+
+def stop_reason(uid):
+    try:
+        with stop_file(uid).open(encoding="utf-8") as source:
+            return source.read(160)
+    except (OSError, UnicodeError):
+        return ""
 
 
 def start(req, name):
@@ -73,7 +86,7 @@ def start(req, name):
         if result.returncode:
             break
         time.sleep(.15)
-    return dict(returncode=1, stdout="", stderr="GPU: не удалось запустить контейнер. Журнал rh-gpu-" + req["id"])
+    return dict(returncode=1, stdout="", stderr=stop_reason(req["id"]) or "GPU: не удалось запустить контейнер. Журнал rh-gpu-" + req["id"])
 
 
 def run(*args):
@@ -266,7 +279,14 @@ def execute(req):
     commands = {"inspect": ["inspect"], "logs": ["logs", "--tail=200"],
                 "TERM": ["kill", "--signal=TERM"], "KILL": ["kill", "--signal=KILL"], "rm": ["rm"]}
     result = run("container", *commands[action], name)
+    if action == "inspect" and not result["returncode"]:
+        reason = stop_reason(req["id"])
+        if reason:
+            containers = json.loads(result["stdout"])
+            containers[0]["RootHubProtection"] = reason
+            result["stdout"] = json.dumps(containers)
     if action == "rm" and not result["returncode"]:
+        stop_file(req["id"]).unlink(missing_ok=True)
         script_file(req["id"]).unlink(missing_ok=True)
     return result
 

@@ -194,3 +194,17 @@ class CpuRuntimeTests(TestCase):
         advance_cpu(self.engine, self.worker, attempt.pk)
         job.refresh_from_db()
         self.assertEqual(job.state, TaskJob.State.INTERRUPTED)
+
+    def test_thermal_failure_replaces_generic_exit_code(self):
+        job, attempt = self.compute_job()
+        reason = "Защита GPU 0000:03:00.0 — hotspot 96 °C, не ниже 95 °C в течение 3 с."
+        self.engine.inspect.return_value = {
+            "State": {"Status": "exited", "ExitCode": 2}, "RootHubProtection": reason,
+        }
+        advance_cpu(self.engine, self.worker, attempt.pk)
+        job.refresh_from_db()
+        attempt.refresh_from_db()
+        self.assertEqual(job.state, TaskJob.State.FAILED)
+        self.assertEqual(job.outcome, reason)
+        self.assertIn(reason, attempt.log)
+        self.assertEqual(attempt.exit_code, 2)

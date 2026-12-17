@@ -203,6 +203,8 @@ def observe_attempt(engine, attempt, now, rebooted=False):
     attempt.save(update_fields=("log", "progress_done", "progress_total"))
     if terminal:
         code = container["State"]["ExitCode"]
+        if attempt.runtime == TaskAttempt.Runtime.COMPUTE and container.get("RootHubProtection"):
+            return State.FAILED, container["RootHubProtection"][:160], code
         if attempt.stop_reason:
             return stopped_result(attempt, code, captured)
         if code:

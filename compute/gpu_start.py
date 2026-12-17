@@ -37,13 +37,51 @@ def render(card):
     return "/dev/dri/" + node.name
 
 
-def cool(cards):
+SENSORS = (("edge", "ядро", 85000), ("junction", "hotspot", 95000), ("mem", "HBM", 85000))
+HOLD_SECONDS = 3
+
+
+class ProtectionError(Exception):
+    pass
+
+
+def cool(cards, since=None, pci=Path("/sys/bus/pci/devices")):
+    # Admission has no grace period. Running jobs tolerate short excursions.
     for card in cards:
-        hw, = (Path("/sys/bus/pci/devices") / card / "hwmon").glob("hwmon*")
-        require(0 < int((hw / "power1_cap").read_text()) <= 120000000)
-        for i, (label, limit) in enumerate([("edge", 65000), ("junction", 75000), ("mem", 65000)], 1):
-            require((hw / f"temp{i}_label").read_text().strip() == label)
-            require(0 < int((hw / f"temp{i}_input").read_text()) < limit)
+        prefix = f"Защита GPU {card}"
+        sensor = "hwmon"
+        try:
+            hw, = (pci / card / "hwmon").glob("hwmon*")
+            sensor = "PPT"
+            if not 0 < int((hw / "power1_cap").read_text()) <= 120000000:
+                raise ProtectionError(f"{prefix} — лимит мощности вне диапазона 0–120 Вт.")
+            for i, (label, sensor, limit) in enumerate(SENSORS, 1):
+                require((hw / f"temp{i}_label").read_text().strip() == label)
+                value = int((hw / f"temp{i}_input").read_text())
+                require(value > 0)
+                key = (card, label)
+                if value < limit:
+                    if since is not None:
+                        since.pop(key, None)
+                    continue
+                reason = f"{prefix} — {sensor} {value/1000:g} °C"
+                if since is None:
+                    raise ProtectionError(f"{reason}, порог запуска {limit//1000} °C.")
+                if value >= limit + 5000:
+                    raise ProtectionError(f"{reason}, аварийный порог {limit//1000 + 5} °C.")
+                now = time.monotonic()
+                if now - since.setdefault(key, now) >= HOLD_SECONDS:
+                    raise ProtectionError(f"{reason}, не ниже {limit//1000} °C в течение {HOLD_SECONDS} с.")
+        except (OSError, ValueError) as error:
+            raise ProtectionError(f"{prefix} — недостоверные показания {sensor}.") from error
+
+
+def report_stop(uid, error):
+    print(str(error), file=sys.stderr, flush=True)
+    # Only the unprivileged monitor writes here, outside all container mounts.
+    path = Path(os.environ["XDG_RUNTIME_DIR"]) / ("rh-stop-" + uid)
+    with path.open("x", encoding="utf-8") as out:
+        out.write(str(error))
 
 
 def launch(req):
@@ -91,8 +129,9 @@ def watch(uid, cards):
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/dev/null"
     proc = subprocess.Popen(["/usr/bin/podman", "--cgroup-manager=cgroupfs", "start", "--attach", "root-hub-task-" + uid],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    since = {}
     while proc.poll() is None:
-        cool(cards)
+        cool(cards, since)
         time.sleep(0.5)
 
 
@@ -101,4 +140,8 @@ if __name__ == "__main__":
         require(len(sys.argv) == 1)
         launch(json.loads(sys.stdin.buffer.readline(1024)))
     else:
-        watch(sys.argv[1], sys.argv[2:])
+        try:
+            watch(sys.argv[1], sys.argv[2:])
+        except ProtectionError as error:
+            report_stop(sys.argv[1], error)
+            sys.exit(1)
