@@ -12,12 +12,20 @@ from uuid import UUID
 
 GPU_HELPER = "/opt/root-hub/gpu_start.py"
 GPU_LABEL = "org.roothub.task.gpu"
-CARDS = ("0000:01:00.0", "0000:02:00.0")
-
-
 ROOTS = {"bulk": Path("/srv/root-hub/bulk/volumes"), "reliable": Path("/srv/root-hub/reliable")}
 PREFIX = "root-hub-task-"
 LABEL = "org.roothub.task.attempt"
+
+
+def radeon_cards(driver=Path("/sys/bus/pci/drivers/amdgpu")):
+    # Standalone service, installed separately and run with python -I.
+    try:
+        cards = sorted(dev.name for dev in driver.glob("????:??:??.?")
+                       if (dev / "vendor").read_text().strip() == "0x1002"
+                       and (dev / "device").read_text().strip() == "0x66af")
+    except OSError:
+        return ()
+    return tuple(cards) if len(cards) == 2 else ()
 
 
 def check(ok):
@@ -32,7 +40,7 @@ def available():
                       timeout=3).returncode:
         return []
     cards = []
-    for card in CARDS:
+    for card in radeon_cards():
         try:
             device = Path("/sys/bus/pci/devices") / card
             hw, = (device / "hwmon").glob("hwmon*")

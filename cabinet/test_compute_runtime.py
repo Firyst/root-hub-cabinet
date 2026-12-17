@@ -13,6 +13,9 @@ from .task_runtime import claim_cpu
 from .task_volumes import save_job_with_volumes
 
 
+CARDS = ("0000:03:00.0", "0000:04:00.0")
+
+
 class ComputeTests(TestCase):
     def setUp(self):
         self.enterContext(patch.object(runtime, "egress_ready", return_value=True))
@@ -91,7 +94,7 @@ class ComputeTests(TestCase):
         from django.utils import timezone
 
         TaskQuota.objects.create(owner=self.user, monthly_gpu_hours=10)
-        self.metrics["gpu_devices"] = list(runtime.CARDS)
+        self.metrics["gpu_devices"] = list(CARDS)
         jobs = [TaskJob.objects.create(owner=self.user, environment=self.env, image_id=self.env.image_id,
                                        gpu_count=1) for _ in range(3)]
         worker = uuid4()
@@ -101,7 +104,7 @@ class ComputeTests(TestCase):
 
         tick()
         a, b = (job.attempts.get() for job in jobs[:2])
-        self.assertEqual(a.gpu_ids + b.gpu_ids, list(runtime.CARDS))
+        self.assertEqual(a.gpu_ids + b.gpu_ids, list(CARDS))
         self.assertFalse(jobs[2].attempts.exists())
         cancel_job(a.job_id)
         tick()
@@ -116,20 +119,20 @@ class ComputeTests(TestCase):
         self.job.gpu_count = 2
         self.job.save()
         worker = uuid4()
-        self.metrics["gpu_devices"] = list(runtime.CARDS)
+        self.metrics["gpu_devices"] = list(CARDS)
         claim_cpu(worker, "compute", self.metrics, 0.7)
         self.assertFalse(self.job.attempts.exists())
         TaskQuota.objects.create(owner=self.user, monthly_gpu_hours=3)
-        self.metrics["gpu_devices"] = list(runtime.CARDS[:1])
+        self.metrics["gpu_devices"] = list(CARDS[:1])
         claim_cpu(worker, "compute", self.metrics, 0.7)
         self.assertFalse(self.job.attempts.exists())
-        self.metrics["gpu_devices"] = list(runtime.CARDS)
+        self.metrics["gpu_devices"] = list(CARDS)
         claim_cpu(worker, "compute", self.metrics, 0.7)
-        self.assertEqual(self.job.attempts.get().gpu_ids, list(runtime.CARDS))
+        self.assertEqual(self.job.attempts.get().gpu_ids, list(CARDS))
 
     def test_gpu_network_device_is_only_for_launcher(self):
         from compute import gpu_start
-        req = dict(id=str(uuid4()), cards=[runtime.CARDS[0]], cpu=2, ram=2048, seconds=60)
+        req = dict(id=str(uuid4()), cards=[CARDS[0]], cpu=2, ram=2048, seconds=60)
         with patch.object(gpu_start, "render", return_value="/dev/dri/renderD128"), \
                 patch.object(gpu_start, "cool"), patch.object(gpu_start.pwd, "getpwnam"), \
                 patch.object(gpu_start.subprocess, "run") as run:
@@ -139,7 +142,7 @@ class ComputeTests(TestCase):
         self.assertEqual({arg for arg in args if arg.startswith("DeviceAllow=")}, {
             "DeviceAllow=/dev/net/tun rw", "DeviceAllow=/dev/kfd rw", "DeviceAllow=/dev/dri/renderD128 rw",
         })
-        with patch.object(runtime, "available", return_value=runtime.CARDS), \
+        with patch.object(runtime, "available", return_value=CARDS), \
                 patch.object(Path, "glob", return_value=[Path("renderD128")]), patch.object(runtime, "run") as podman:
             runtime.create(req | dict(image=self.env.image_id, argv=[], mounts=[]), "test")
         self.assertNotIn("/dev/net/tun", str(podman.call_args))
@@ -147,7 +150,7 @@ class ComputeTests(TestCase):
 
     def test_launcher_rejects_invalid_parameters(self):
         from compute import gpu_start
-        req = dict(id=str(uuid4()), cards=[runtime.CARDS[0]], cpu=2, ram=2048, seconds=60)
+        req = dict(id=str(uuid4()), cards=[CARDS[0]], cpu=2, ram=2048, seconds=60)
         with patch.object(gpu_start, "render", return_value="/dev/dri/renderD128"), \
                 patch.object(gpu_start, "cool"), patch.object(gpu_start.subprocess, "run") as run:
             for bad in [dict(cards=[]), dict(cards=req["cards"]*2), dict(cpu=True),
@@ -160,7 +163,7 @@ class ComputeTests(TestCase):
 
     def test_gpu_start_never_falls_back_to_unrestricted_start(self):
         import json
-        spec = json.dumps(dict(cards=[runtime.CARDS[0]], cpu=2, ram=2048, seconds=60))
+        spec = json.dumps(dict(cards=[CARDS[0]], cpu=2, ram=2048, seconds=60))
         uid = str(uuid4())
         labels = {runtime.LABEL: uid, runtime.GPU_LABEL: spec}
         info = dict(returncode=0, stdout=json.dumps([{"Config": {"Labels": labels}}]))
@@ -170,3 +173,18 @@ class ComputeTests(TestCase):
             self.assertNotEqual(runtime.execute(dict(action="start", id=uid))["returncode"], 0)
             self.assertEqual(run.call_count, 2)
             self.assertEqual(sudo.call_args.args[0], ["/usr/bin/sudo", "-n", runtime.GPU_HELPER])
+
+    def test_gpu_discovery_tracks_pci_changes_and_requires_exact_pair(self):
+        from compute import gpu_start
+        from host_agent import cooling
+        with tempfile.TemporaryDirectory() as directory:
+            driver = Path(directory)
+            for slot in (*CARDS, "0000:05:00.0"):
+                dev = driver / slot
+                dev.mkdir()
+                (dev / "vendor").write_text("0x1002\n")
+                (dev / "device").write_text("0x66af\n")
+                for module in (gpu_start, runtime, cooling):
+                    self.assertEqual(module.radeon_cards(driver), CARDS if slot == CARDS[1] else ())
+            (dev / "device").write_text("0x1234")
+            self.assertEqual(runtime.radeon_cards(driver), CARDS)

@@ -10,9 +10,18 @@ import subprocess
 import sys
 import time
 from uuid import UUID
-
-CARDS = ("0000:01:00.0", "0000:02:00.0")
 SCRIPT = "/opt/root-hub/gpu_start.py"
+
+
+def radeon_cards(driver=Path("/sys/bus/pci/drivers/amdgpu")):
+    # Standalone service, installed separately and run with python -I.
+    try:
+        cards = sorted(dev.name for dev in driver.glob("????:??:??.?")
+                       if (dev / "vendor").read_text().strip() == "0x1002"
+                       and (dev / "device").read_text().strip() == "0x66af")
+    except OSError:
+        return ()
+    return tuple(cards) if len(cards) == 2 else ()
 
 
 def require(ok):
@@ -21,7 +30,7 @@ def require(ok):
 
 
 def render(card):
-    require(card in CARDS)
+    require(card in radeon_cards())
     device = Path("/sys/bus/pci/devices") / card
     node, = (device / "drm").glob("renderD*")
     require(re.fullmatch("renderD[0-9]+", node.name))
@@ -67,7 +76,9 @@ def watch(uid, cards):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         locks.append(lock)
     # Verify the kernel actually enforces the device policy before starting.
-    for card in CARDS:
+    detected = radeon_cards()
+    require(set(cards).issubset(detected) and bool(cards))
+    for card in detected:
         try:
             fd = os.open(render(card), os.O_RDWR)
         except PermissionError:

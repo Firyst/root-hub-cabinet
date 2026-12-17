@@ -2,8 +2,17 @@
 # Only lower PPT on the two passed-through Radeon VII cards.
 set -euo pipefail
 shopt -s nullglob
-for slot in 01 02; do
-    dev=/sys/bus/pci/devices/0000:$slot:00.0
+cards=()
+for dev in /sys/bus/pci/drivers/amdgpu/????:??:??.?; do
+    if [[ $(<"$dev/vendor") == 0x1002 && $(<"$dev/device") == 0x66af ]]; then
+        cards+=("$dev")
+    fi
+done
+if (( ${#cards[@]} != 2 )); then
+    echo "Expected two Radeon VII devices, found ${#cards[@]}" >&2
+    exit 1
+fi
+for dev in "${cards[@]}"; do
     [[ $(<"$dev/vendor") == 0x1002 && $(<"$dev/device") == 0x66af ]]
     caps=("$dev"/hwmon/hwmon*/power1_cap)
     [[ ${#caps[@]} == 1 ]]
@@ -14,6 +23,6 @@ for slot in 01 02; do
         echo 120000000 > "$cap"
     fi
     actual=$(<"$cap")
-    echo "$slot:00.0 PPT $actual microwatts"
+    echo "${dev##*/} PPT $actual microwatts"
     (( actual > 0 && actual <= 120000000 ))
 done

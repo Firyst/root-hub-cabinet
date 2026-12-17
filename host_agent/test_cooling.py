@@ -44,9 +44,11 @@ class FanTests(unittest.TestCase):
     def test_all_gpu_channels(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for i, card in enumerate(fan.CARDS):
+            for i, card in enumerate(("0000:03:00.0", "0000:04:00.0")):
                 hw = root / card / "hwmon" / f"hwmon{i}"
                 hwmon(hw, "amdgpu", [("junction", 45000), ("mem", 46000 + i * 5000), ("edge", 29000)])
+                (root / card / "vendor").write_text("0x1002")
+                (root / card / "device").write_text("0x66af")
             self.assertEqual(fan.gpu_readings(root), (29000, 45000, 46000, 29000, 45000, 51000))
             (hw / "temp2_fault").write_text("1")
             with self.assertRaises(ValueError):

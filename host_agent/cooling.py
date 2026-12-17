@@ -20,10 +20,20 @@ PORT = 49261
 KEY = Path(os.environ.get("CREDENTIALS_DIRECTORY", "/etc/root-hub")) / "cooling.key"
 CPU, GPU = 0x10, 0x11
 NAMES = {CPU: "CPU", GPU: "GPU"}
-CARDS = ("0000:01:00.0", "0000:02:00.0")
 SENSORS = ("edge", "junction", "mem")
 READINGS = struct.Struct("!6i")
 ERRORS = (OSError, ValueError, IndexError, KeyError, RuntimeError, subprocess.SubprocessError)
+
+
+def radeon_cards(driver=Path("/sys/bus/pci/drivers/amdgpu")):
+    # Standalone service, installed separately and run with python -I.
+    try:
+        cards = sorted(dev.name for dev in driver.glob("????:??:??.?")
+                       if (dev / "vendor").read_text().strip() == "0x1002"
+                       and (dev / "device").read_text().strip() == "0x66af")
+    except OSError:
+        return ()
+    return tuple(cards) if len(cards) == 2 else ()
 
 
 def require(ok, message):
@@ -76,9 +86,11 @@ def cpu_readings(hwmon=Path("/sys/class/hwmon"), cpus=Path("/sys/devices/system/
     return tuple(readings[key] for key in sorted(readings))
 
 
-def gpu_readings(pci=Path("/sys/bus/pci/devices")):
+def gpu_readings(pci=Path("/sys/bus/pci/drivers/amdgpu")):
     readings = []
-    for card in CARDS:
+    cards = radeon_cards(pci)
+    require(len(cards) == 2, "expected two Radeon VII devices")
+    for card in cards:
         monitors = [hw for hw in (pci / card / "hwmon").glob("hwmon*")
                     if (hw / "name").read_text().strip() == "amdgpu"]
         require(len(monitors) == 1, f"missing amdgpu at {card}")
@@ -275,7 +287,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if mode == "gpu":
         values = gpu_readings()
-        for index, card in enumerate(CARDS):
+        for index, card in enumerate(radeon_cards()):
             print(card, {name: values[3 * index + n] / 1000 for n, name in enumerate(SENSORS)})
         return
     if mode == "serve":
