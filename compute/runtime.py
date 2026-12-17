@@ -45,7 +45,7 @@ def available():
             device = Path("/sys/bus/pci/devices") / card
             hw, = (device / "hwmon").glob("hwmon*")
             temperatures = [int((hw / f"temp{i}_input").read_text()) for i in (1, 2, 3)]
-            if (0 < int((hw / "power1_cap").read_text()) <= 120000000 and
+            if (0 < int((hw / "power1_cap").read_text()) <= 100000000 and
                     all(0 < t < limit for t, limit in zip(temperatures, (85000, 95000, 85000)))):
                 cards.append(card)
         except (OSError, ValueError):

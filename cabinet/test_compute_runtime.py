@@ -199,7 +199,7 @@ class ThermalTests(TestCase):
         for card in CARDS:
             hw = self.root / card / "hwmon/hwmon0"
             hw.mkdir(parents=True)
-            (hw / "power1_cap").write_text("120000000")
+            (hw / "power1_cap").write_text("100000000")
             for i, label in enumerate(("edge", "junction", "mem"), 1):
                 (hw / f"temp{i}_label").write_text(label)
                 (hw / f"temp{i}_input").write_text("30000")
@@ -244,3 +244,11 @@ class ThermalTests(TestCase):
             self.assertEqual(json.loads(reply["stdout"])[0]["RootHubProtection"], "Защита GPU 03")
             runtime.execute(dict(action="rm", id=uid))
             self.assertFalse(runtime.stop_file(uid).exists())
+
+    def test_old_power_limit_blocks_gpu_immediately(self):
+        cap = self.root / CARDS[0] / "hwmon/hwmon0/power1_cap"
+        cap.write_text("120000000")
+        with self.assertRaisesRegex(self.guard.ProtectionError, "лимит мощности"):
+            self.sample(0)
+        cap.write_text("100000000")
+        self.sample(1)

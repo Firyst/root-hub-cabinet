@@ -53,8 +53,8 @@ def cool(cards, since=None, pci=Path("/sys/bus/pci/devices")):
         try:
             hw, = (pci / card / "hwmon").glob("hwmon*")
             sensor = "PPT"
-            if not 0 < int((hw / "power1_cap").read_text()) <= 120000000:
-                raise ProtectionError(f"{prefix} — лимит мощности вне диапазона 0–120 Вт.")
+            if not 0 < int((hw / "power1_cap").read_text()) <= 100000000:
+                raise ProtectionError(f"{prefix} — лимит мощности вне диапазона 0–100 Вт.")
             for i, (label, sensor, limit) in enumerate(SENSORS, 1):
                 require((hw / f"temp{i}_label").read_text().strip() == label)
                 value = int((hw / f"temp{i}_input").read_text())

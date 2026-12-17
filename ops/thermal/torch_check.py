@@ -8,7 +8,7 @@ def read_card(card):
     temps = [int(Path(f"/sensor{card}/temp{i}_input").read_text()) / 1000 for i in (1, 2, 3)]
     if any(not 0 < temp < limit for temp, limit in zip(temps, (65, 75, 65))):
         raise RuntimeError(f"Temperature outside test limits: {temps}")
-    if not 0 < int(Path(f"/sensor{card}/power1_cap").read_text()) <= 120000000:
+    if not 0 < int(Path(f"/sensor{card}/power1_cap").read_text()) <= 100000000:
         raise RuntimeError("Check power limit")
     return temps
 
