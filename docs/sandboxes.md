@@ -69,6 +69,20 @@ source ~/venv/bin/activate
 python -m pip install requests
 ```
 
+В образе PyTorch создай отдельное окружение с доступом к установленному
+в образе PyTorch для ROCm. Команды выполняются без sudo.
+
+```bash
+python -m venv --system-site-packages ~/venv-rocm
+source ~/venv-rocm/bin/activate
+python -m pip install requests
+python -c 'import torch; print(torch.__version__, torch.cuda.device_count())'
+```
+
+Не переустанавливай torch из обычного индекса поверх сборки ROCm.
+В минимальном образе Ubuntu нет Python. Для системных зависимостей нужен
+подготовленный образ, корневая файловая система песочницы доступна только для чтения.
+
 При следующем запуске выбери тот же том и совместимый образ Python.
 Достаточно активировать окружение. Копирование venv на другой том может
 сломать абсолютные пути. Не обновляй одно окружение из двух задач одновременно.

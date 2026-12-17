@@ -50,6 +50,8 @@ def launch(req):
     cmd = ["/usr/bin/systemd-run", "--quiet", "--collect", "--service-type=exec",
            "--unit=rh-gpu-" + uid, "--uid=rh-worker", "-E", "XDG_RUNTIME_DIR=" + runtime,
            "-p", "DevicePolicy=closed", "-p", "DeviceAllow=/dev/kfd rw",
+           # pasta opens the TAP device on the host. Do not mount it inside jobs.
+           "-p", "DeviceAllow=/dev/net/tun rw",
            "-p", f"CPUQuota={req['cpu']*100}%", "-p", f"MemoryMax={req['ram']}M",
            "-p", "TasksMax=160", "-p", f"RuntimeMaxSec={req['seconds']+10}",
            "-p", "TimeoutStopSec=2", "-p", "KillMode=control-group"]

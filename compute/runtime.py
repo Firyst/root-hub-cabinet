@@ -65,7 +65,7 @@ def start(req, name):
         if result.returncode:
             break
         time.sleep(.15)
-    return dict(returncode=1, stdout="", stderr="GPU: проверь охлаждение и журнал rh-gpu-" + req["id"])
+    return dict(returncode=1, stdout="", stderr="GPU: не удалось запустить контейнер. Журнал rh-gpu-" + req["id"])
 
 
 def run(*args):

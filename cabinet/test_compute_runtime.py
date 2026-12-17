@@ -122,6 +122,24 @@ class ComputeTests(TestCase):
         claim_cpu(worker, "compute", self.metrics, 0.7)
         self.assertEqual(self.job.attempts.get().gpu_ids, list(runtime.CARDS))
 
+    def test_gpu_network_device_is_only_for_launcher(self):
+        from compute import gpu_start
+        req = dict(id=str(uuid4()), cards=[runtime.CARDS[0]], cpu=2, ram=2048, seconds=60)
+        with patch.object(gpu_start, "render", return_value="/dev/dri/renderD128"), \
+                patch.object(gpu_start, "cool"), patch.object(gpu_start.pwd, "getpwnam"), \
+                patch.object(gpu_start.subprocess, "run") as run:
+            gpu_start.launch(req)
+        args = run.call_args.args[0]
+        self.assertIn("DevicePolicy=closed", args)
+        self.assertEqual({arg for arg in args if arg.startswith("DeviceAllow=")}, {
+            "DeviceAllow=/dev/net/tun rw", "DeviceAllow=/dev/kfd rw", "DeviceAllow=/dev/dri/renderD128 rw",
+        })
+        with patch.object(runtime, "available", return_value=runtime.CARDS), \
+                patch.object(Path, "glob", return_value=[Path("renderD128")]), patch.object(runtime, "run") as podman:
+            runtime.create(req | dict(image=self.env.image_id, argv=[], mounts=[]), "test")
+        self.assertNotIn("/dev/net/tun", str(podman.call_args))
+        self.assertIn("--device=/dev/dri/renderD128", podman.call_args.args)
+
     def test_launcher_rejects_invalid_parameters(self):
         from compute import gpu_start
         req = dict(id=str(uuid4()), cards=[runtime.CARDS[0]], cpu=2, ram=2048, seconds=60)
