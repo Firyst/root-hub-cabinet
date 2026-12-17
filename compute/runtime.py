@@ -107,6 +107,28 @@ def network(ports):
     return args
 
 
+SANDBOX_BIN = "/opt/root-hub/rh-sandbox"
+SANDBOX_IMAGES = ("docker.io/library/ubuntu:26.04", "docker.io/library/python:3.12-slim-bookworm",
+                  "localhost/rh-torch:rocm62")
+
+
+def sandbox_images():
+    for ref in SANDBOX_IMAGES:
+        result = run("image", "inspect", "--format", "{{.Id}}", ref)
+        if not result["returncode"]:
+            yield "sha256:" + result["stdout"].strip().removeprefix("sha256:")
+
+
+def sandbox_args(req):
+    login, key = req["sandbox"]
+    check(re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", login))
+    check(len(key) <= 4096 and re.fullmatch(r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]+=*", key))
+    (port, target), = req["ports"]
+    check(port in range(41011, 41020) and target == 2222 and not req["argv"] and not req.get("script"))
+    check(req["image"] in sandbox_images())
+    return ["--entrypoint=/rh-sandbox", "--mount", f"type=bind,source={SANDBOX_BIN},target=/rh-sandbox,readonly"]
+
+
 def create(req, name):
     image = req["image"]
     check(re.fullmatch(r"sha256:[0-9a-f]{64}", image))
@@ -119,6 +141,12 @@ def create(req, name):
             "--read-only", "--image-volume=ignore", "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
             "--userns=keep-id", "--user", f"{os.getuid()}:{os.getgid()}",
             "--timeout", str(req["seconds"]), "--log-driver=k8s-file", "--log-opt=max-size=256k"]
+    if req.get("sandbox"):
+        try:
+            args.extend(sandbox_args(req))
+        except ValueError:
+            return dict(returncode=1, stdout="", stderr="Проверь базовый образ и параметры SSH песочницы.")
+        argv = req["sandbox"]
     cards = req.get("cards", [])
     if cards:
         check(isinstance(cards, list) and len(set(cards)) == len(cards) <= 2)
@@ -167,7 +195,10 @@ def execute(req):
     if action == "ports":
         check(subprocess.run(["/usr/bin/systemctl", "is-active", "--quiet", "root-hub-relay.service"],
                              timeout=3).returncode == 0)
-        return {"free": free_ports()}
+        result = {"free": free_ports()}
+        if req.get("sandbox") and os.access(SANDBOX_BIN, os.X_OK):
+            result["sandbox_images"] = list(sandbox_images())
+        return result
     if action == "metrics":
         with open("/proc/meminfo") as f:
             mem = {line.split(":")[0]: int(line.split()[1])//1024 for line in f if line.startswith(("MemAvailable:", "MemTotal:"))}
