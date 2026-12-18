@@ -84,6 +84,42 @@ def report_stop(uid, error):
         out.write(str(error))
 
 
+def report_exit(uid):
+    """Persist the systemd result before the transient unit is collected."""
+    require(str(UUID(uid)) == uid)
+    result = os.environ.get("SERVICE_RESULT")
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    # pids.events records denied forks, even when the application exits normally.
+    # The cabinet only uses this evidence when the container failed.
+    try:
+        relative = Path("/proc/self/cgroup").read_text().split("0::", 1)[1].strip().lstrip("/")
+        events = dict(line.split() for line in (Path("/sys/fs/cgroup") / relative / "pids.events").read_text().splitlines())
+        if int(events.get("max", "0")):
+            (runtime / ("rh-pids-" + uid)).touch(exist_ok=True)
+    except (OSError, ValueError, IndexError):
+        pass
+    reasons = {
+        "oom-kill": "Недостаточно оперативной памяти (OOM). Увеличьте лимит RAM или уменьшите число параллельных процессов.",
+        "timeout": "Превышен предельный срок работы контейнера.",
+        "resources": "Compute не смог выделить ресурсы для запуска контейнера.",
+        "protocol": "Ошибка запуска системной службы контейнера.",
+        "start-limit-hit": "Слишком много неудачных попыток запуска контейнера.",
+        "watchdog": "Системная служба контейнера перестала отвечать.",
+        "core-dump": "Аварийное завершение системной службы контейнера (core dump).",
+        "signal": "Системная служба контейнера завершена сигналом.",
+        "exit-code": "Системная служба контейнера завершилась с ошибкой.",
+    }
+    reason = reasons.get(result)
+    if reason:
+        path = runtime / ("rh-failure-" + uid)
+        try:
+            with path.open("x", encoding="utf-8") as out:
+                out.write(reason)
+        except FileExistsError:
+            return
+        print(reason, file=sys.stderr, flush=True)
+
+
 def launch(req):
     uid = req["id"]
     require(str(UUID(uid)) == uid)
@@ -101,7 +137,8 @@ def launch(req):
            "-p", "DeviceAllow=/dev/net/tun rw",
            "-p", f"CPUQuota={req['cpu']*100}%", "-p", f"MemoryMax={req['ram']}M",
            "-p", "TasksMax=160", "-p", f"RuntimeMaxSec={req['seconds']+205}",
-           "-p", "TimeoutStopSec=2", "-p", "KillMode=control-group"]
+           "-p", "TimeoutStopSec=2", "-p", "KillMode=control-group",
+           "-p", f"ExecStopPost=/usr/bin/python3 -I {SCRIPT} --report-exit {uid}"]
     for device in devices:
         cmd.extend(["-p", "DeviceAllow=" + device + " rw"])
     subprocess.run([*cmd, "/usr/bin/python3", "-I", SCRIPT, uid, *cards], check=True)
@@ -140,6 +177,10 @@ if __name__ == "__main__":
         require(len(sys.argv) == 1)
         launch(json.loads(sys.stdin.buffer.readline(1024)))
     else:
+        if sys.argv[1] == "--report-exit":
+            require(len(sys.argv) == 3)
+            report_exit(sys.argv[2])
+            sys.exit(0)
         try:
             watch(sys.argv[1], sys.argv[2:])
         except ProtectionError as error:

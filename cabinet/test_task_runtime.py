@@ -208,3 +208,31 @@ class CpuRuntimeTests(TestCase):
         self.assertEqual(job.outcome, reason)
         self.assertIn(reason, attempt.log)
         self.assertEqual(attempt.exit_code, 2)
+
+    def test_systemd_oom_replaces_generic_sandbox_exit_code(self):
+        job, attempt = self.compute_job()
+        reason = "Недостаточно оперативной памяти (OOM). Увеличьте лимит RAM."
+        self.engine.inspect.return_value = {
+            "State": {"Status": "exited", "ExitCode": 2}, "RootHubFailure": reason,
+        }
+        advance_cpu(self.engine, self.worker, attempt.pk)
+        job.refresh_from_db()
+        attempt.refresh_from_db()
+        self.assertEqual(job.state, TaskJob.State.FAILED)
+        self.assertEqual(job.outcome, reason)
+        self.assertIn(reason, attempt.log)
+        self.assertEqual(attempt.exit_code, 2)
+
+    def test_exit_diagnostics_use_trusted_evidence(self):
+        from .task_runtime import container_failure
+        self.assertIn("OOM", container_failure({"State": {"ExitCode": 137, "OOMKilled": True}}))
+        self.assertIn("SIGKILL", container_failure({"State": {"ExitCode": 137}}))
+        self.assertNotIn("OOM", container_failure({"State": {"ExitCode": 137}}))
+        self.assertIn("SIGSEGV", container_failure({"State": {"ExitCode": 139}}))
+        self.assertIn("не найдены", container_failure({"State": {"ExitCode": 127}}))
+        self.assertIn("лимит процессов/потоков", container_failure({
+            "State": {"ExitCode": 2}, "RootHubPidsLimit": True,
+        }))
+        self.assertIn("место на диске", container_failure({
+            "State": {"ExitCode": 1, "Error": "no space left on device"},
+        }))

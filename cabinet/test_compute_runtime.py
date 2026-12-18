@@ -139,6 +139,7 @@ class ComputeTests(TestCase):
             gpu_start.launch(req)
         args = run.call_args.args[0]
         self.assertIn("DevicePolicy=closed", args)
+        self.assertIn(f"ExecStopPost=/usr/bin/python3 -I {gpu_start.SCRIPT} --report-exit {req['id']}", args)
         self.assertEqual({arg for arg in args if arg.startswith("DeviceAllow=")}, {
             "DeviceAllow=/dev/net/tun rw", "DeviceAllow=/dev/kfd rw", "DeviceAllow=/dev/dri/renderD128 rw",
         })
@@ -244,6 +245,32 @@ class ThermalTests(TestCase):
             self.assertEqual(json.loads(reply["stdout"])[0]["RootHubProtection"], "Защита GPU 03")
             runtime.execute(dict(action="rm", id=uid))
             self.assertFalse(runtime.stop_file(uid).exists())
+
+    def test_systemd_oom_result_survives_collected_unit(self):
+        import json
+        import os
+        uid = str(uuid4())
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root), SERVICE_RESULT="oom-kill"), \
+                patch("sys.stderr"), patch.object(runtime, "run", return_value=dict(returncode=0, stdout="[{}]")):
+            self.guard.report_exit(uid)
+            self.guard.report_exit(uid)
+            self.assertIn("OOM", runtime.failure_reason(uid))
+            self.assertFalse(runtime.failure_reason(str(uuid4())))
+            reply = runtime.execute(dict(action="inspect", id=uid))
+            self.assertIn("OOM", json.loads(reply["stdout"])[0]["RootHubFailure"])
+            runtime.pids_file(uid).touch()
+            reply = runtime.execute(dict(action="inspect", id=uid))
+            self.assertTrue(json.loads(reply["stdout"])[0]["RootHubPidsLimit"])
+            runtime.execute(dict(action="rm", id=uid))
+            self.assertFalse(runtime.failure_file(uid).exists())
+            self.assertFalse(runtime.pids_file(uid).exists())
+
+    def test_normal_unit_exit_has_no_failure_reason(self):
+        import os
+        uid = str(uuid4())
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root), SERVICE_RESULT="success"):
+            self.guard.report_exit(uid)
+            self.assertFalse(runtime.failure_reason(uid))
 
     def test_old_power_limit_blocks_gpu_immediately(self):
         cap = self.root / CARDS[0] / "hwmon/hwmon0/power1_cap"

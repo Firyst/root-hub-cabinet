@@ -17,13 +17,15 @@ class NodeStatusTests(TestCase):
         self.history = reverse("cabinet:node-history")
 
     def login(self):
-        self.client.force_login(get_user_model().objects.create_user(username="ordinary-user"))
+        self.client.force_login(
+            get_user_model().objects.create_user(username="ordinary-user"))
 
     @patch("cabinet.node_status.ProxmoxClient")
     def test_dashboard_and_metric_endpoints_require_login(self, proxmox):
         for url in (self.page, self.metrics, self.history):
             with self.subTest(url=url):
-                self.assertRedirects(self.client.get(url), f"{reverse('cabinet:login')}?next={url}")
+                self.assertRedirects(self.client.get(
+                    url), f"{reverse('cabinet:login')}?next={url}")
         proxmox.assert_not_called()
 
     @patch("cabinet.node_status.ProxmoxClient")
@@ -33,14 +35,15 @@ class NodeStatusTests(TestCase):
             {"uptime": 90060, "cpu": 0.034, "cpuinfo": {"cpus": 12, "model": "PRIVATE-Cpu"},
              "memory": {"used": 8 * 1024**3, "total": 16 * 1024**3},
              "loadavg": ["0.11", "0.82", "0.94"], "pveversion": "PRIVATE-Version"},
-            {"used": 101 * 1024**3, "total": 200 * 1024**3, "content": "PRIVATE-Storage"},
+            {"used": 101 * 1024**3, "total": 200 *
+                1024**3, "content": "PRIVATE-Storage"},
         ]
         self.login()
         full = self.client.get(self.page)
         self.assertContains(full, f'href="{self.page}" aria-current="page"')
         live = self.client.get(self.metrics)
         for response in (full, live):
-            self.assertContains(response, "Нода отвечает")
+            self.assertContains(response, "Активно")
             self.assertContains(response, "1 д 1 ч 1 мин")
             self.assertContains(response, "50,5%")
             self.assertNotContains(response, "PRIVATE-")
@@ -64,10 +67,15 @@ class NodeStatusTests(TestCase):
             {"time": 1700000000, "cpu": 0.25, "memused": 3, "memtotal": 4, "rootused": 1, "roottotal": 4,
              "netin": 2048, "netout": -1, "hostname": "PRIVATE"},
         ]
-        self.assertEqual(self.client.get(self.history, {"period": "raw"}).status_code, 400)
-        response = self.client.get(self.history, {"period": "day", "node": "other"})
-        api.get.assert_called_once_with("/nodes/server01/rrddata?timeframe=day&cf=AVERAGE")
+        self.assertEqual(self.client.get(
+            self.history, {"period": "raw"}).status_code, 400)
+        response = self.client.get(
+            self.history, {"period": "day", "node": "other"})
+        api.get.assert_called_once_with(
+            "/nodes/server01/rrddata?timeframe=day&cf=AVERAGE")
         self.assertEqual(response.json(), {"stale": False, "points": [
-            {"time": 1700000000, "cpu": 25, "ram": 75, "diskspace": 25, "netin": 2, "netout": None},
-            {"time": 1700000060, "cpu": None, "ram": None, "diskspace": None, "netin": None, "netout": None},
+            {"time": 1700000000, "cpu": 25, "ram": 75,
+                "diskspace": 25, "netin": 2, "netout": None},
+            {"time": 1700000060, "cpu": None, "ram": None,
+                "diskspace": None, "netin": None, "netout": None},
         ]})

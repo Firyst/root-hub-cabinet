@@ -156,6 +156,37 @@ def claim_cpu(worker_id, runtime, metrics, threshold):
     return True
 
 
+def container_failure(container):
+    state = container["State"]
+    code = state["ExitCode"]
+    if state.get("OOMKilled") is True:
+        return "Недостаточно оперативной памяти (OOM). Увеличьте лимит RAM или уменьшите число параллельных процессов."
+    if container.get("RootHubFailure"):
+        return container["RootHubFailure"][:160]
+    error = state.get("Error") or ""
+    if "no space left on device" in error.lower():
+        return "Закончилось свободное место на диске. Проверьте доступный объём хранилища."
+    if error:
+        return f"Ошибка контейнера: {error}"[:160]
+    if state.get("Status") == "dead" and not code:
+        return "Контейнер аварийно остановлен. Подробности доступны в системном журнале Compute."
+    reasons = {
+        125: "Ошибка запуска контейнера (код 125). Проверьте образ, команду и параметры запуска.",
+        126: "Команда найдена, но не может быть выполнена (код 126). Проверьте права и формат файла.",
+        127: "Команда или интерпретатор не найдены (код 127). Проверьте путь и установленные зависимости.",
+        132: "Процесс завершился из-за недопустимой инструкции (SIGILL). Проверьте совместимость программы с CPU.",
+        134: "Процесс аварийно завершился (SIGABRT). Подробности могут быть в журнале задачи.",
+        137: "Процесс принудительно завершён (SIGKILL). Проверьте системные лимиты и журнал задачи.",
+        139: "Аварийный доступ к памяти (SIGSEGV). Проверьте программу и её зависимости.",
+        143: "Процесс завершён сигналом SIGTERM.",
+    }
+    if code in reasons:
+        return reasons[code]
+    if container.get("RootHubPidsLimit"):
+        return f"Код {code}: во время работы достигнут лимит процессов/потоков. Уменьшите число параллельных воркеров."
+    return f"Программа или контейнер завершились с кодом {code}. Проверьте последние строки журнала задачи."
+
+
 def observe_attempt(engine, attempt, now, rebooted=False):
     container = engine.inspect(attempt)
     status = container["State"]["Status"] if container else None
@@ -207,8 +238,9 @@ def observe_attempt(engine, attempt, now, rebooted=False):
             return State.FAILED, container["RootHubProtection"][:160], code
         if attempt.stop_reason:
             return stopped_result(attempt, code, captured)
-        if code:
-            return State.FAILED, f"Контейнер завершился с кодом {code}.", code
+        if (code or status == "dead" or container["State"].get("Error")
+                or container["State"].get("OOMKilled") is True or container.get("RootHubFailure")):
+            return State.FAILED, container_failure(container), code
         attempt.job.result = {"exit_code": 0, "message": "Файлы сохранены в выбранных томах."}
         return State.DONE, "Контейнер завершился успешно.", code
     if attempt.stop_reason:

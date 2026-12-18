@@ -66,6 +66,39 @@ def stop_reason(uid):
         return ""
 
 
+def failure_file(uid):
+    return stop_file(uid).with_name("rh-failure-" + uid)
+
+
+def pids_file(uid):
+    return stop_file(uid).with_name("rh-pids-" + uid)
+
+
+def failure_reason(uid):
+    try:
+        with failure_file(uid).open(encoding="utf-8") as source:
+            return source.read(160)
+    except (OSError, UnicodeError):
+        return ""
+
+
+def wait_for_gpu_result(uid):
+    # The container can exit before systemd runs ExecStopPost.
+    for _ in range(10):
+        if stop_reason(uid) or failure_reason(uid):
+            return
+        try:
+            status = subprocess.run(
+                ["/usr/bin/systemctl", "show", "--property=ActiveState", "--value", "rh-gpu-" + uid + ".service"],
+                capture_output=True, text=True, timeout=1,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return
+        if status.returncode or status.stdout.strip() in ("inactive", "failed", ""):
+            return
+        time.sleep(.2)
+
+
 def start(req, name):
     info = run("container", "inspect", name)
     if info["returncode"]:
@@ -86,7 +119,10 @@ def start(req, name):
         if result.returncode:
             break
         time.sleep(.15)
-    return dict(returncode=1, stdout="", stderr=stop_reason(req["id"]) or "GPU: не удалось запустить контейнер. Журнал rh-gpu-" + req["id"])
+    reason = stop_reason(req["id"]) or failure_reason(req["id"])
+    if not reason and result.returncode and result.stderr.strip():
+        reason = result.stderr.strip().splitlines()[-1].removeprefix("ProtectionError: ")
+    return dict(returncode=1, stdout="", stderr=reason or "GPU: не удалось запустить контейнер. Журнал rh-gpu-" + req["id"])
 
 
 def run(*args):
@@ -280,13 +316,24 @@ def execute(req):
                 "TERM": ["kill", "--signal=TERM"], "KILL": ["kill", "--signal=KILL"], "rm": ["rm"]}
     result = run("container", *commands[action], name)
     if action == "inspect" and not result["returncode"]:
+        containers = json.loads(result["stdout"])
+        container = containers[0]
+        labels = container.get("Config", {}).get("Labels") or {}
+        if labels.get(GPU_LABEL) and container.get("State", {}).get("Status") in ("exited", "stopped", "dead"):
+            wait_for_gpu_result(req["id"])
         reason = stop_reason(req["id"])
         if reason:
-            containers = json.loads(result["stdout"])
-            containers[0]["RootHubProtection"] = reason
-            result["stdout"] = json.dumps(containers)
+            container["RootHubProtection"] = reason
+        failure = failure_reason(req["id"])
+        if failure:
+            container["RootHubFailure"] = failure
+        if pids_file(req["id"]).is_file():
+            container["RootHubPidsLimit"] = True
+        result["stdout"] = json.dumps(containers)
     if action == "rm" and not result["returncode"]:
         stop_file(req["id"]).unlink(missing_ok=True)
+        failure_file(req["id"]).unlink(missing_ok=True)
+        pids_file(req["id"]).unlink(missing_ok=True)
         script_file(req["id"]).unlink(missing_ok=True)
     return result
 
