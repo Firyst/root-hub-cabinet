@@ -37,7 +37,8 @@ def render(card):
     return "/dev/dri/" + node.name
 
 
-SENSORS = (("edge", "ядро", 85000), ("junction", "hotspot", 95000), ("mem", "HBM", 85000))
+SENSORS = (("edge", "ядро", 85000), ("junction",
+           "hotspot", 95000), ("mem", "HBM", 85000))
 HOLD_SECONDS = 3
 
 
@@ -54,7 +55,8 @@ def cool(cards, since=None, pci=Path("/sys/bus/pci/devices")):
             hw, = (pci / card / "hwmon").glob("hwmon*")
             sensor = "PPT"
             if not 0 < int((hw / "power1_cap").read_text()) <= 100000000:
-                raise ProtectionError(f"{prefix} — лимит мощности вне диапазона 0–100 Вт.")
+                raise ProtectionError(
+                    f"{prefix} — лимит мощности вне диапазона 0–100 Вт.")
             for i, (label, sensor, limit) in enumerate(SENSORS, 1):
                 require((hw / f"temp{i}_label").read_text().strip() == label)
                 value = int((hw / f"temp{i}_input").read_text())
@@ -66,14 +68,18 @@ def cool(cards, since=None, pci=Path("/sys/bus/pci/devices")):
                     continue
                 reason = f"{prefix} — {sensor} {value/1000:g} °C"
                 if since is None:
-                    raise ProtectionError(f"{reason}, порог запуска {limit//1000} °C.")
+                    raise ProtectionError(
+                        f"{reason}, порог запуска {limit//1000} °C.")
                 if value >= limit + 5000:
-                    raise ProtectionError(f"{reason}, аварийный порог {limit//1000 + 5} °C.")
+                    raise ProtectionError(
+                        f"{reason}, аварийный порог {limit//1000 + 5} °C.")
                 now = time.monotonic()
                 if now - since.setdefault(key, now) >= HOLD_SECONDS:
-                    raise ProtectionError(f"{reason}, не ниже {limit//1000} °C в течение {HOLD_SECONDS} с.")
+                    raise ProtectionError(
+                        f"{reason}, не ниже {limit//1000} °C в течение {HOLD_SECONDS} с.")
         except (OSError, ValueError) as error:
-            raise ProtectionError(f"{prefix} — недостоверные показания {sensor}.") from error
+            raise ProtectionError(
+                f"{prefix} — недостоверные показания {sensor}.") from error
 
 
 def report_stop(uid, error):
@@ -92,8 +98,10 @@ def report_exit(uid):
     # pids.events records denied forks, even when the application exits normally.
     # The cabinet only uses this evidence when the container failed.
     try:
-        relative = Path("/proc/self/cgroup").read_text().split("0::", 1)[1].strip().lstrip("/")
-        events = dict(line.split() for line in (Path("/sys/fs/cgroup") / relative / "pids.events").read_text().splitlines())
+        relative = Path(
+            "/proc/self/cgroup").read_text().split("0::", 1)[1].strip().lstrip("/")
+        events = dict(line.split() for line in (
+            Path("/sys/fs/cgroup") / relative / "pids.events").read_text().splitlines())
         if int(events.get("max", "0")):
             (runtime / ("rh-pids-" + uid)).touch(exist_ok=True)
     except (OSError, ValueError, IndexError):
@@ -124,7 +132,8 @@ def launch(req):
     uid = req["id"]
     require(str(UUID(uid)) == uid)
     cards = req["cards"]
-    require(isinstance(cards, list) and 1 <= len(cards) <= 2 and len(set(cards)) == len(cards))
+    require(isinstance(cards, list) and 1 <= len(cards)
+            <= 2 and len(set(cards)) == len(cards))
     devices = [render(card) for card in cards]
     for key, limit in (("cpu", 14), ("ram", 69632), ("seconds", 86400)):
         require(type(req[key]) is int and 1 <= req[key] <= limit)
@@ -136,18 +145,20 @@ def launch(req):
            # pasta opens the TAP device on the host. Do not mount it inside jobs.
            "-p", "DeviceAllow=/dev/net/tun rw",
            "-p", f"CPUQuota={req['cpu']*100}%", "-p", f"MemoryMax={req['ram']}M",
-           "-p", "TasksMax=160", "-p", f"RuntimeMaxSec={req['seconds']+205}",
+           "-p", "TasksMax=512", "-p", f"RuntimeMaxSec={req['seconds']+205}",
            "-p", "TimeoutStopSec=2", "-p", "KillMode=control-group",
            "-p", f"ExecStopPost=/usr/bin/python3 -I {SCRIPT} --report-exit {uid}"]
     for device in devices:
         cmd.extend(["-p", "DeviceAllow=" + device + " rw"])
-    subprocess.run([*cmd, "/usr/bin/python3", "-I", SCRIPT, uid, *cards], check=True)
+    subprocess.run([*cmd, "/usr/bin/python3", "-I",
+                   SCRIPT, uid, *cards], check=True)
 
 
 def watch(uid, cards):
     locks = []
     for card in sorted(cards):
-        lock = open(Path(os.environ["XDG_RUNTIME_DIR"]) / ("rh-" + card + ".lock"), "a")
+        lock = open(Path(os.environ["XDG_RUNTIME_DIR"]
+                         ) / ("rh-" + card + ".lock"), "a")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         locks.append(lock)
     # Verify the kernel actually enforces the device policy before starting.
