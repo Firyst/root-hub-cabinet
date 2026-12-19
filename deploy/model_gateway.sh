@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The model gateway on Compute. The argument is the model server's key file on a volume
-# (the API_KEY_FILE of the serving wrapper); the gateway checks every request against it.
+# (the API_KEY_FILE of the serving wrapper): the gateway accepts it as a client's key and
+# puts it in place of every user's personal key on the way to the server.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]] || { echo 'Use sudo on Compute'; exit 1; }
