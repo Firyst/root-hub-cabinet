@@ -111,6 +111,10 @@ class TaskJob(models.Model):
         NORMAL = 1, "Обычные"
         BACKGROUND = 2, "Фоновые"
 
+    class Billing(models.TextChoices):
+        WALL = "wall", "По времени удержания карт"
+        USAGE = "usage", "По работе с запросами"
+
     class State(models.TextChoices):
         QUEUED = "queued", "В очереди"
         RUNNING = "running", "Выполняется"
@@ -142,6 +146,7 @@ class TaskJob(models.Model):
     container_port = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(65535)])
     protocol = models.CharField(max_length=3, choices=Protocol.choices, default=Protocol.TCP)
     priority = models.PositiveSmallIntegerField(choices=Priority.choices, default=Priority.NORMAL)
+    billing = models.CharField(max_length=8, choices=Billing.choices, default=Billing.WALL)
     resumable = models.BooleanField(default=False)
     checkpoint = models.PositiveIntegerField(default=0)
     state = models.CharField(max_length=12, choices=State.choices, default=State.QUEUED)
@@ -191,6 +196,7 @@ class TaskAttempt(models.Model):
         CANCEL = "cancel", "Отмена"
         PREEMPT = "preempt", "Вытеснение"
         TIMEOUT = "timeout", "Лимит времени"
+        QUOTA = "quota", "Лимит GPU-часов"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     job = models.ForeignKey(TaskJob, on_delete=models.PROTECT, related_name="attempts")
@@ -238,6 +244,27 @@ class TaskCharge(models.Model):
             models.UniqueConstraint(fields=("attempt", "period"), name="cabinet_task_charge_period"),
         ]
         indexes = [models.Index(fields=("period",))]
+
+
+class ModelUsage(models.Model):
+    """One usage report of the model gateway about one attempt of a standing model task.
+
+    busy_seconds is the merged time the server answered requests, load_seconds is the model
+    loading into the cards, requests counts the calls the gateway forwarded. The gateway numbers
+    its reports per attempt, so a resent report never bills twice.
+    """
+
+    attempt = models.ForeignKey(TaskAttempt, on_delete=models.PROTECT, related_name="usage_reports")
+    seq = models.PositiveIntegerField()
+    requests = models.PositiveIntegerField(default=0)
+    busy_seconds = models.PositiveBigIntegerField(default=0)
+    load_seconds = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("attempt", "seq"), name="cabinet_model_usage_seq"),
+        ]
 
 
 class ComputeNode(models.Model):
