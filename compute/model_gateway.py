@@ -2,7 +2,9 @@
 
 A request for the model arrives here. When the model's standing task is not running, the cabinet is
 asked to start it and the request waits. Then everything is passed to the task's container as it is,
-streams included. The service runs as a dynamic user: no Podman and no access to volumes.
+streams included. The gateway measures the time it spent forwarding requests and reports it to the
+cabinet, which bills the standing task by that time instead of by the whole session. The service
+runs as a dynamic user: no Podman and no access to volumes.
 """
 import asyncio
 import hmac
@@ -19,8 +21,10 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 UPSTREAM = "127.0.0.1"  # pasta binds every published port of a task on the host's loopback
 WAKE_PATH = "/cabinet/host/v1/model/wake/"
+USAGE_PATH = "/cabinet/host/v1/model/usage/"
 ADMIT_GRACE = 20  # seconds for the scheduler to start the task before the client is told to wait
 WAKE_TIMEOUT = 300  # seconds for the model to load once the task is running
+REPORT_SECONDS = 60  # seconds between usage reports while the model is up
 POLL = 2
 MAX_HEAD = 64 << 10
 MAX_BODY = 64 << 20
@@ -64,9 +68,11 @@ class Config:
         self.allow = frozenset(part.strip() for part in env.get("ALLOW", "192.168.100.1,192.168.100.100").split(",")
                                if part.strip())
         self.wake_url = env.get("CABINET_URL", "https://root-hub.ru").rstrip("/") + WAKE_PATH
+        self.usage_url = env.get("CABINET_URL", "https://root-hub.ru").rstrip("/") + USAGE_PATH
         self.token = env.get("MODEL_WAKE_TOKEN", "")
         self.model = env.get("MODEL", "")
         self.key_file = Path(env.get("CREDENTIALS_DIRECTORY", "/etc/root-hub")) / "strata.key"
+        self.state_file = Path(env.get("STATE_DIRECTORY", "/var/lib/model-gateway")) / "usage.json"
 
     def valid(self):
         url = urlsplit(self.wake_url)
@@ -101,6 +107,37 @@ def cabinet(config):
     if not isinstance(info, dict):
         raise Refusal(502, "Кабинет вернул непонятный ответ.")
     return info
+
+
+def report_usage(config, attempt, seq, requests, busy_seconds, load_seconds):
+    """One usage call to the cabinet: "ok", "retry" or "drop" when the attempt is gone or billed."""
+    payload = json.dumps({"attempt": attempt, "seq": seq, "requests": requests,
+                          "busy_seconds": busy_seconds, "load_seconds": load_seconds}).encode()
+    request = Request(config.usage_url, payload, {
+        "Authorization": f"Bearer {config.token}", "Content-Type": "application/json",
+    })
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=15) as response:
+            response.read(4096)
+        return "ok"
+    except HTTPError as error:
+        # 404 is a cabinet without the usage endpoint: the measurement waits for it.
+        return "drop" if error.code in (400, 409, 410) else "retry"
+    except (OSError, HTTPException, ValueError, RecursionError):
+        return "retry"
+
+
+def saved_windows(saved):
+    """The busy windows a previous gateway process left on disk, as [start, end] pairs."""
+    windows = []
+    for item in saved.get("intervals") or []:
+        try:
+            low, high = float(item[0]), float(item[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if high > low:
+            windows.append([low, high])
+    return windows
 
 
 def log(event, **fields):
@@ -215,12 +252,120 @@ async def status_of(port, target, headers):
 
 
 class Model:
-    """The port of the standing task's server and whether it is up. One wake at a time."""
+    """The port of the standing task's server, whether it is up, and what it has worked on.
+
+    Busy windows are the merged intervals of answered requests: parallel requests share the cards,
+    so they bill once. The load window is the time from first seeing the running attempt until the
+    model answers /health. Reports go to the cabinet numbered per attempt.
+    """
 
     def __init__(self, config, key):
         self.config, self.key = config, key
         self.port, self.ready, self.waking = None, False, None
         self.waiters = asyncio.Semaphore(MAX_WAITERS)
+        self.attempt, self.seq = None, 0
+        self.reported = 0.0  # busy seconds the cabinet has accepted for this attempt
+        self.requests, self.load = 0, 0.0
+        self.intervals, self.load_seen = [], None  # the merged busy windows of the current attempt
+        self.reporting = asyncio.Lock()
+        self.saved = self.read_state()
+
+    def read_state(self):
+        """What a previous gateway process measured but could not report, or None."""
+        try:
+            saved = json.loads(self.config.state_file.read_text())
+        except (OSError, ValueError):
+            return None
+        return saved if isinstance(saved, dict) and isinstance(saved.get("attempt"), str) else None
+
+    def save_state(self):
+        try:
+            self.config.state_file.parent.mkdir(parents=True, exist_ok=True)
+            self.config.state_file.write_text(json.dumps(
+                {"attempt": self.attempt, "seq": self.seq, "reported": self.reported,
+                 "intervals": self.intervals, "requests": self.requests, "load": self.load}))
+        except OSError:
+            pass
+
+    def remove_state(self):
+        try:
+            self.config.state_file.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def add_busy(self, start, end):
+        """One answered request window; overlapping windows merge so parallel requests bill once."""
+        self.requests += 1
+        merged = []
+        for low, high in self.intervals:
+            if high < start or low > end:
+                merged.append([low, high])
+            else:
+                start, end = min(start, low), max(end, high)
+        merged.append([start, end])
+        self.intervals = merged
+
+    def busy_seconds(self):
+        return sum(high - low for low, high in self.intervals)
+
+    async def flush(self):
+        """Report what the current attempt has worked on since the last accepted report."""
+        if not self.attempt:
+            return
+        async with self.reporting:
+            if not self.attempt:
+                return
+            busy, load = max(0, int(self.busy_seconds() - self.reported)), int(self.load)
+            if not (busy or load or self.requests or self.ready):
+                return
+            self.seq += 1
+            try:
+                outcome = await asyncio.to_thread(report_usage, self.config, self.attempt, self.seq,
+                                                  self.requests, busy, load)
+            except asyncio.CancelledError:  # the call may still arrive: the window keeps this number
+                self.seq -= 1
+                self.save_state()
+                raise
+            if outcome == "ok":
+                self.reported += busy
+                self.load -= load
+                self.requests = 0
+                self.save_state()
+            elif outcome == "drop":  # the attempt ended and the cabinet already billed its tail
+                log("USAGE_DROP", attempt=self.attempt, seq=self.seq)
+                self.attempt, self.seq = None, 0
+                self.reported, self.load, self.requests = 0.0, 0.0, 0
+                self.intervals, self.load_seen = [], None
+                self.remove_state()
+            else:  # the cabinet is out of reach: the same numbered report is offered again
+                self.seq -= 1
+                self.save_state()
+
+    async def switch(self, attempt):
+        """The standing task changed: settle the old attempt and start counting the new one."""
+        await self.flush()
+        resumed = None
+        if self.saved:
+            saved, self.saved = self.saved, None
+            if saved["attempt"] == attempt:  # the gateway restarted while this attempt was running
+                resumed = (int(saved.get("seq", 0)), float(saved.get("reported", 0.0)), saved_windows(saved),
+                           int(saved.get("requests", 0)), float(saved.get("load", 0.0)))
+            else:
+                busy = max(0, int(sum(high - low for low, high in saved_windows(saved))
+                                  - float(saved.get("reported", 0.0))))
+                outcome = await asyncio.to_thread(
+                    report_usage, self.config, saved["attempt"], int(saved.get("seq", 0)) + 1,
+                    int(saved.get("requests", 0)), busy, int(float(saved.get("load", 0.0))))
+                log("USAGE_SETTLED", attempt=saved["attempt"], outcome=outcome)
+                if outcome == "retry":
+                    self.saved = saved  # the cabinet is out of reach: the window waits for it
+                else:
+                    self.remove_state()
+        if resumed:
+            self.seq, self.reported, self.intervals, self.requests, self.load = resumed
+        else:
+            self.seq, self.reported, self.intervals, self.requests, self.load = 0, 0.0, [], 0, 0.0
+        self.attempt, self.load_seen = attempt, time.monotonic()
 
     async def ensure(self):
         """The port of the model server. The first request after a sleep waits for the wake."""
@@ -243,8 +388,13 @@ class Model:
             if info.get("retry_after") or info.get("state") not in ("queued", "running", "stopping"):
                 raise Refusal(503, info.get("reason") or "Модель не запущена.", info.get("retry_after"))
             if info.get("attempt"):
+                if info["attempt"] != self.attempt:
+                    await self.switch(info["attempt"])
                 port = info.get("port")
                 if port and await status_of(port, "/health", {}) == 200:
+                    if self.load_seen is not None:  # what the model spent loading into the cards
+                        self.load += time.monotonic() - self.load_seen
+                        self.load_seen = None
                     # The gateway's key must be the server's own: a 401 here means the two files differ.
                     if await status_of(port, "/v1/models", {"Authorization": f"Bearer {self.key}"}) == 401:
                         raise Refusal(500, "Ключ шлюза не совпадает с ключом сервера модели.")
@@ -262,6 +412,7 @@ async def forward(reader, writer, model, method, target, headers, body):
     """The request to the model server and its answer to the client. Returns the answer's status."""
     port = model.port
     upstream_writer = None
+    started = None  # set once the request reached the server: from there the cards are busy
     try:
         for attempt in (1, 2):
             try:
@@ -272,8 +423,10 @@ async def forward(reader, writer, model, method, target, headers, body):
                 upstream_writer = None
                 model.ready = False  # the task ended between two requests: the model went to sleep
                 if attempt == 2:
+                    await model.flush()  # what the model worked on before it fell asleep
                     raise Refusal(503, "Сервер модели не отвечает.", 10) from None
                 port = await model.ensure()
+        started = time.monotonic()
         lines = [f"{method} {target} HTTP/1.1".encode("latin-1"), f"Host: {UPSTREAM}:{port}".encode()]
         lines += [f"{name}: {value}".encode("latin-1") for name, value in headers.items() if name not in REQUEST_HOP]
         upstream_writer.write(b"\r\n".join(
@@ -310,6 +463,8 @@ async def forward(reader, writer, model, method, target, headers, body):
     finally:
         if upstream_writer:
             upstream_writer.close()
+        if started is not None and target.partition("?")[0] != "/health":
+            model.add_busy(started, time.monotonic())  # a health probe of a client is not the model working
 
 
 async def respond(writer, refusal):
@@ -365,6 +520,14 @@ async def listen(config, model):
         lambda reader, writer: serve(reader, writer, config, model), config.listen, config.port, limit=MAX_HEAD)
 
 
+async def report_loop(model):
+    """While the model is up, its work is reported to the cabinet every minute."""
+    while True:
+        await asyncio.sleep(REPORT_SECONDS)
+        if model.ready:
+            await model.flush()
+
+
 async def run(config, model):
     server = await listen(config, model)
     stopped = asyncio.Event()
@@ -372,7 +535,11 @@ async def run(config, model):
         asyncio.get_running_loop().add_signal_handler(number, stopped.set)
     log("GATEWAY_START", address=f"{config.listen}:{server.sockets[0].getsockname()[1]}",
         model=config.model or "-", wake=config.wake_url)
+    reporting = asyncio.create_task(report_loop(model))
     await stopped.wait()
+    reporting.cancel()
+    await asyncio.gather(reporting, return_exceptions=True)  # a report on the way finishes or gives up first
+    await model.flush()  # the last window of the attempt is reported before the gateway stops
     server.close()
     await server.wait_closed()
 
