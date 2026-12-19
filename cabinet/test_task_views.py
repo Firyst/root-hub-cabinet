@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
@@ -111,9 +112,15 @@ class TaskViewsTests(TestCase):
         self.assertFalse(TaskJob.objects.exists())
 
     def test_input_validation_for_gpu_cpu_ports_and_command(self):
-        response = self.submit(gpu_count=3, vcpus=0, max_minutes=1441, container_port=65536, command='python "')
+        response = self.submit(gpu_count=3, vcpus=0, max_minutes=14401, container_port=65536, command='python "')
         self.assertEqual(set(response.context["form"].errors), {"gpu_count", "vcpus", "max_minutes", "container_port", "command"})
         self.assertFalse(TaskJob.objects.exists())
+
+    def test_a_task_may_run_up_to_ten_days(self):
+        self.assertEqual(self.submit(max_minutes=14400).status_code, 302)
+        self.assertEqual(TaskJob.objects.get().max_minutes, 14400)
+        with transaction.atomic(), self.assertRaises(IntegrityError):  # and the database holds the line itself
+            TaskJob.objects.create(owner=self.owner, environment=self.environment, name="Long", max_minutes=14401)
 
     def test_private_endpoints_allow_owner_and_admin_only(self):
         job = TaskJob.objects.create(owner=self.owner, environment=self.environment, result={"steps": 10})

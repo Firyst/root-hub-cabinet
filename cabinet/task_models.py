@@ -6,6 +6,7 @@ from django.db import models
 from django.db.models import Q
 
 BASE_IMAGE = "ubuntu:26.04"
+MAX_MINUTES = 14400  # the longest a task may run, ten days
 
 
 class TaskEnvironment(models.Model):
@@ -140,8 +141,10 @@ class TaskJob(models.Model):
     gpu_count = models.PositiveSmallIntegerField(default=0, validators=[MaxValueValidator(2)])
     vcpus = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
     ram_mib = models.PositiveIntegerField(default=1024, validators=[MinValueValidator(128)])
+    # Up to ten days: a long training or a build must not be cut at a day. The standing task of a
+    # model keeps a day of its own, see cabinet.model_service.RANGES.
     max_minutes = models.PositiveSmallIntegerField(
-        default=60, validators=[MinValueValidator(1), MaxValueValidator(1440)],
+        default=60, validators=[MinValueValidator(1), MaxValueValidator(MAX_MINUTES)],
     )
     container_port = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(65535)])
     protocol = models.CharField(max_length=3, choices=Protocol.choices, default=Protocol.TCP)
@@ -164,7 +167,7 @@ class TaskJob(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(gpu_count__lte=2), name="cabinet_task_gpu_count"),
             models.CheckConstraint(
-                condition=Q(vcpus__gte=1, ram_mib__gte=128, max_minutes__range=(1, 1440)),
+                condition=Q(vcpus__gte=1, ram_mib__gte=128, max_minutes__range=(1, MAX_MINUTES)),
                 name="cabinet_task_resources",
             ),
             models.CheckConstraint(
