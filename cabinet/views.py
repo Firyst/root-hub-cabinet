@@ -15,7 +15,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView, View
 
-from . import node_status, storage_health
+from . import chat_views, node_status, storage_health
 from .deletion import DeletionError, request_remote_deletion
 from .forms import VirtualMachineChangeForm, VirtualMachineRequestForm
 from .models import MIN_VM_RESOURCES, VirtualMachine, VirtualMachineChange, VirtualMachineRequest
@@ -96,6 +96,8 @@ class SectionView(CabinetView):
         )
         if section == "virtual-machines":
             context.update(vm_overview(self.request.user))
+        elif section == "chat":
+            context.update(chat_views.panel(self.request.user))
         return context
 
 

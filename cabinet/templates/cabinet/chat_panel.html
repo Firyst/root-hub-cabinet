@@ -1,0 +1,32 @@
+{% load l10n %}
+<section class="task-stack" aria-labelledby="chat-session-title">
+    <h2 id="chat-session-title">Сессия модели</h2>
+    {% if session %}
+        <div class="task-queue-item">
+            <strong>{{ session.title }}</strong>
+            <span class="machine-status{% if session.phase == 'ready' %} machine-status-running{% elif session.phase == 'queued' or session.phase == 'loading' %} machine-status-paused{% endif %}">{{ session.label }}</span>
+            <small>{{ session.detail }}</small>
+            {% if user.pk == session.job.owner_id or user.is_superuser %}
+                <a href="{% url 'cabinet:task-detail' session.job.pk %}">Задача «{{ session.job.name }}»</a>
+            {% endif %}
+        </div>
+    {% elif not models %}
+        <p>Модели пока не настроены.</p>
+    {% else %}
+        <form class="machine-create-form" data-model-form>
+            <div class="form-field">
+                <label for="chat-model">Модель</label>
+                <select id="chat-model" name="model">
+                    {% for name, title, idle in models %}
+                        <option value="{{ name }}" data-idle="{{ idle|unlocalize }}">{{ title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% if can_start %}
+                <button class="hero-button hero-button-primary" type="button" data-show-start>Начать сессию</button>
+            {% else %}
+                <small>Запуск сессии пока доступен администраторам и владельцу модели.</small>
+            {% endif %}
+        </form>
+    {% endif %}
+</section>

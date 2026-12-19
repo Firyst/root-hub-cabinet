@@ -122,5 +122,13 @@ VOLUME_COMPUTE_HOST = os.environ.get("VOLUME_COMPUTE_HOST", "")
 
 # Pin the reverse proxy to VM101 even if Proxmox reuses the VMID.
 TASK_COMPUTE_UUID = os.environ.get("TASK_COMPUTE_UUID", "").lower()
-if not re.fullmatch(r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}", TASK_COMPUTE_UUID):
+if not re.fullmatch(r"[a-f0-9]{8}-(?:[a-f0-9]{4}){3}-[a-f0-9]{12}", TASK_COMPUTE_UUID):
     TASK_COMPUTE_UUID = ""
+
+# SHA-256 of the token in /etc/root-hub/model-gateway.env on Compute. Empty disables the wake API.
+MODEL_WAKE_DIGEST = os.environ.get("MODEL_WAKE_DIGEST", "")
+
+# Model name -> parameters of its standing task. The entries are checked by cabinet.model_service.
+MODEL_SERVICES = json.loads(os.environ.get("MODEL_SERVICES", "{}"))
+if not isinstance(MODEL_SERVICES, dict):
+    raise ValueError("Invalid MODEL_SERVICES: expected an object of model names")

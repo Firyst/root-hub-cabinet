@@ -1,0 +1,42 @@
+const panel = document.querySelector("[data-model-live]");
+const dialog = document.querySelector("[data-start-dialog]");
+
+if (dialog) {
+    dialog.querySelector("[data-start-cancel]").addEventListener("click", () => dialog.close());
+    // The panel is replaced on refresh, so the start button is caught here.
+    panel.addEventListener("click", (event) => {
+        if (!event.target.closest("[data-show-start]")) return;
+        const option = panel.querySelector("select[name=model]").selectedOptions[0];
+        dialog.querySelector("[name=model]").value = option.value;
+        dialog.querySelector("[data-start-model]").textContent = option.textContent;
+        dialog.querySelector("[data-start-idle]").textContent = option.dataset.idle;
+        dialog.showModal();
+    });
+}
+
+if (panel) {
+    let alert = Date.now();
+    const refreshPanel = async () => {
+        // An open dialog keeps its form; a focused control is not replaced under the user.
+        if (document.visibilityState !== "hidden" && !(dialog && dialog.open) &&
+                !panel.contains(document.activeElement)) {
+            try {
+                const response = await fetch(panel.dataset.modelLive, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout?.(8000) });
+                if (response.ok) {
+                    panel.innerHTML = await response.text();
+                    alert = Date.now();
+                }
+            } catch {
+                // Keep the last snapshot while the connection recovers.
+            }
+        }
+        if (Date.now() - alert > 15000) {
+            for (const status of panel.querySelectorAll(".machine-status")) {
+                status.classList.remove("machine-status-running", "machine-status-paused");
+                status.textContent = "Данные не обновляются";
+            }
+        }
+        window.setTimeout(refreshPanel, 5000);
+    };
+    window.setTimeout(refreshPanel, 5000);
+}

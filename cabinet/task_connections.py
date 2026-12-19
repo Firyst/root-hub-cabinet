@@ -36,6 +36,10 @@ def parse(data):
     return rows
 
 
+# A port of the Compute host itself, for a service that only proxies reach. No domain, nothing public.
+INTERNAL = "internal"
+
+
 def free_ports(sandbox_image=None, snapshot=None):
     from .compute_runtime import ComputeEngine
     from .task_runtime import RuntimeUnavailable
@@ -46,6 +50,13 @@ def free_ports(sandbox_image=None, snapshot=None):
         return set(response["free"])
     except (RuntimeUnavailable, KeyError, TypeError):
         raise ValidationError("Не удалось проверить доступность портов Compute.")
+
+
+def internal_port(free):
+    port = next((p for p in range(21000, 21100) if p in free), None)
+    if port is None:
+        raise ValidationError("Нет свободных внутренних портов.")
+    return port
 
 
 def reserve(job, rows, free):
@@ -62,14 +73,14 @@ def reserve(job, rows, free):
             port = next((p for p in range(41011, 41020) if p in free), None)
             if port is None:
                 raise ValidationError("Нет свободных SSH-портов. Попробуй позже.")
+        elif address == INTERNAL:
+            port = internal_port(free)
         elif isinstance(address, str):
             domain = address
             if (domain in node.reserved_domains or VMRoute.objects.filter(name=domain).exists() or used.filter(domain=domain).exists()
                     or VirtualMachine.objects.filter(subdomain__iexact=domain).exists()):
                 raise ValidationError(f"Домен {domain}.root-hub.ru уже занят.")
-            port = next((p for p in range(21000, 21100) if p in free), None)
-            if port is None:
-                raise ValidationError("Нет свободных внутренних портов HTTPS.")
+            port = internal_port(free)
         else:
             port = address
             if port not in free:

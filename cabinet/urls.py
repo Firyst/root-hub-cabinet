@@ -2,7 +2,9 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from .inference_views import InferenceCancelView, InferenceLiveView, InferenceQueueView, InferenceResultView
+from .chat_views import ChatLiveView, ChatStartView
 from .management_views import AcceptInvitationView, InviteCreateView, ManageAccountView, ManagementIndexView
+from .model_service import wake_api
 from .task_views import (
     TaskCancelView, TaskCreateView, TaskDetailLiveView, TaskDetailView, TaskEnvironmentsView, TaskResultView,
     TasksLiveView, TasksView,
@@ -26,6 +28,9 @@ urlpatterns = [
     path("host/v1/storage/", storage_health.submit, name="host-storage"),
     path("node-status/storage/", storage_health.panel, name="node-storage"),
     path("host/v1/routes/", routes.sync, name="host-routes"),
+    path("host/v1/model/wake/", wake_api, name="model-wake"),
+    path("chat/start/", ChatStartView.as_view(), name="chat-start"),
+    path("chat/live/", ChatLiveView.as_view(), name="chat-live"),
     path("virtual-machines/<int:pk>/domain/", routes.configure, name="vm-domain"),
     path("", CabinetView.as_view(), name="home"),
     path("login/", LoginView.as_view(template_name="cabinet/login.html"), name="login"),

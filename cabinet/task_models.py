@@ -277,6 +277,11 @@ class TaskConnection(models.Model):
     status = models.CharField(max_length=12, default="queued")
     released = models.BooleanField(default=False)
 
+    @property
+    def internal(self):
+        """A port of the Compute host only: inside the NGINX range and without a domain."""
+        return not self.domain and 21000 <= self.host_port < 21100
+
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["host_port"], condition=Q(released=False), name="task_port_lease"),

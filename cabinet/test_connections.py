@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from compute import runtime, relay
 from host_agent import routes
+from . import task_connections
 from .task_models import TaskConnection, TaskJob, TaskEnvironment
 from .task_scheduler import cancel_job, finish_attempt
 from .task_runtime import claim_cpu
@@ -41,6 +42,20 @@ class ConnectionsTests(TestCase):
         self.assertEqual(TaskConnection.objects.count(), 2)
         cancel_job(job.pk)
         self.assertEqual(self.post().status_code, 302)
+
+    def test_internal_port_is_reserved_without_a_domain(self):
+        job = TaskJob.objects.create(owner=self.user, environment=TaskEnvironment.objects.get(name="test"),
+                                     image_id="sha256:" + "a" * 64, name="Server")
+        task_connections.reserve(job, [(task_connections.INTERNAL, 8095)], set(runtime.PORTS))
+        link = job.connections.get()
+        self.assertEqual((link.host_port, link.target, link.domain, link.internal), (21000, 8095, "", True))
+        self.assertEqual(self.client.get(self.api, **AUTH).json()["routes"], [])
+        detail = self.client.get(reverse("cabinet:task-detail", args=[job.pk]))
+        self.assertContains(detail, "внутренний порт 21000")
+        self.assertNotContains(detail, "root-hub.ru:")
+        self.assertContains(detail, "Зарезервировано")
+        TaskConnection.objects.update(status="active")
+        self.assertContains(self.client.get(reverse("cabinet:task-detail", args=[job.pk])), "Доступен на Compute")
 
     def test_https_removal_waits_for_nginx(self):
         self.post()

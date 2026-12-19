@@ -170,6 +170,7 @@ QEMU Guest Agent, у токена — разрешение на Guest Agent file
 
 ТЗ, настройки квот и запуск mock-воркера описаны в [документации задач](docs/tasks.md).
 [Песочницы по SSH](docs/sandboxes.md) и [настройка сети Compute](docs/egress.md).
+[Сервер модели: пробуждение по запросу и засыпание без запросов](docs/model.md).
 
 ## Очередь JSONL (legacy)
 

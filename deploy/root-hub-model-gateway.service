@@ -1,0 +1,25 @@
+[Unit]
+Description=Root Hub model gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+EnvironmentFile=/etc/root-hub/model-gateway.env
+LoadCredential=strata.key:/etc/root-hub/strata.key
+ExecStart=/usr/bin/python3 -I /opt/root-hub/model_gateway.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
