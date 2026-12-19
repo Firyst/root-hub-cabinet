@@ -101,6 +101,17 @@ class SandboxTests(TestCase):
         self.assertEqual(request.call_args.kwargs["home"], str(home.pk))
         self.assertContains(self.client.get(reverse("cabinet:task-detail", args=[job.pk])), "Домашний каталог")
 
+    def test_a_sandbox_is_always_urgent(self):
+        self.enterContext(patch("cabinet.task_connections.free_ports",
+                                 return_value={41011, 41012, 41013}))  # a port per sandbox
+        refused = []
+        for gpus in (0, 1, 2):
+            response = self.client.post(self.url, self.data | dict(name=f"box{gpus}", gpu_count=gpus))
+            if response.status_code != 302:
+                refused.append((gpus, response.context["form"].errors, [str(m) for m in response.context["messages"]]))
+        self.assertEqual(refused, [])
+        self.assertEqual(set(TaskJob.objects.values_list("priority", flat=True)), {TaskJob.Priority.URGENT})
+
     def test_invalid_home(self):
         for owner, access, remote in ((self.other, "shared", True), (self.owner, "shared", True),
                                       (self.owner, "private", False), (self.other, "private", True)):
@@ -113,7 +124,7 @@ class SandboxTests(TestCase):
         self.assertEqual(self.client.post(self.url, self.data | dict(volumes=[volume.pk], command="foo",
                          ssh_login="root", priority=0, address="41019")).status_code, 302)
         job = TaskJob.objects.get()
-        self.assertEqual(job.priority, 1)
+        self.assertEqual(job.priority, TaskJob.Priority.URGENT)  # posted priority=0 changes nothing: it is always urgent
         self.client.post(self.settings_url, {"ssh_public_key": ""})
         claim_cpu(uuid4(), "compute", dict(cpus=2, ram_total_mib=2048, ram_free_mib=2048, load=[0]), .7)
         attempt = job.attempts.get()

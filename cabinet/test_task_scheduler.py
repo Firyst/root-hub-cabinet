@@ -138,6 +138,16 @@ class TaskSchedulerTests(TestCase):
         self.assertEqual(self.state(normal), State.QUEUED)
         self.assertEqual(self.state(urgent), State.RUNNING)
 
+    def test_an_urgent_job_without_gpus_waits_instead_of_preempting(self):
+        config = MockConfig(gpu_count=1, cpus=2)
+        normal = self.job(priority=Priority.NORMAL, resumable=True)
+        self.step(config=config)
+        sandbox = self.job(gpu_count=0, priority=Priority.URGENT, vcpus=2)  # a sandbox: urgent, but no card to take
+        self.step(config=config)
+        self.assertEqual((self.state(normal), self.state(sandbox)), (State.RUNNING, State.QUEUED))
+        self.assertEqual(normal.attempts.get().stop_reason, "")
+        self.assertIn("свободные", sandbox.wait_reason)
+
     def test_urgent_prefers_background_before_normal(self):
         background = self.job(priority=Priority.BACKGROUND, resumable=True)
         normal = self.job(priority=Priority.NORMAL, resumable=True)

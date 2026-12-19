@@ -117,6 +117,9 @@ class SandboxForm(forms.ModelForm):
             job.ssh_login = owner.username
             job.ssh_key = owner.ssh_public_key
             job.image_id = job.environment.image_id
+            # A sandbox is always urgent: with GPUs it preempts resumable ordinary and background
+            # tasks. The form has no priority field, so nothing posted can lower it.
+            job.priority = TaskJob.Priority.URGENT
             home = self.cleaned_data["home"]
             volumes = {volume.pk for volume in self.cleaned_data["volumes"]}
             if home:
