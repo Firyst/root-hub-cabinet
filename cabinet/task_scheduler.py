@@ -22,6 +22,18 @@ def lock_node():
     return node
 
 
+def worker_capacity():
+    """(logical CPUs, RAM MiB) the worker offers to tasks as it reports them; None without a report.
+
+    The scheduler admits a task by these numbers, and the worker refuses a container above them.
+    """
+    node = TaskNode.objects.filter(pk=1).first()
+    metrics = node.metrics if node else None
+    if metrics and metrics.get("cpus") and metrics.get("ram_total_mib"):
+        return metrics["cpus"], metrics["ram_total_mib"]
+    return None
+
+
 def month_start(moment):
     return timezone.localtime(moment, timezone.get_default_timezone()).date().replace(day=1)
 
@@ -47,7 +59,7 @@ def monthly_limit(owner_id):
 
 
 def quota_totals(owner_id, period):
-    return TaskCharge.objects.filter(attempt__job__owner_id=owner_id, period=period).aggregate(
+    return TaskCharge.objects.filter(owner_id=owner_id, period=period).aggregate(
         used=Sum("used_seconds", default=0), reserved=Sum("reserved_seconds", default=0),
     )
 
@@ -109,7 +121,7 @@ def start_attempt(job, worker_id, now, deadline, devices, port, runtime, boot_id
     attempt.save(force_insert=True)
     if job.billing == TaskJob.Billing.WALL:
         TaskCharge.objects.bulk_create([
-            TaskCharge(attempt=attempt, period=period, reserved_seconds=seconds)
+            TaskCharge(attempt=attempt, period=period, owner_id=job.owner_id, reserved_seconds=seconds)
             for period, seconds in monthly_seconds(now, deadline, len(devices))
         ])
     job.state = State.RUNNING
@@ -137,7 +149,8 @@ def finish_attempt(attempt, now, state, reason, exit_code):
         close_usage_window(attempt, now)  # the time since the last gateway report bills as idle
     else:
         for period, seconds in monthly_seconds(attempt.started_at, now, len(attempt.gpu_ids)):
-            TaskCharge.objects.update_or_create(attempt=attempt, period=period, defaults={"used_seconds": seconds})
+            TaskCharge.objects.update_or_create(
+                attempt=attempt, period=period, owner_id=job.owner_id, defaults={"used_seconds": seconds})
     job.state = state
     job.outcome = reason
     job.finished_at = None if state == State.QUEUED else now

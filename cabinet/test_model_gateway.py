@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import io
 import json
 import socket
@@ -15,7 +16,10 @@ from compute import model_gateway as gateway
 
 KEY = "s" * 64  # the model server's key; the gateway checks every request against it
 AUTH = {"Authorization": f"Bearer {KEY}"}
+PERSONAL = "rh-" + "p" * 48  # a user's personal key, as the cabinet issues it
+DIGEST = hashlib.sha256(PERSONAL.encode()).hexdigest()
 EVENTS = 3  # pieces of one streamed answer, 0.1 s apart
+USERS = [{"user": 7, "requests": 2, "busy_seconds": 30}]  # a report's split of the busy time
 
 
 def free_port():
@@ -103,10 +107,11 @@ class FakeCabinet:
     """The wake endpoint of the cabinet: a scripted answer and a count of calls."""
 
     def __init__(self):
-        self.answer, self.calls = {}, 0
+        self.answer, self.calls, self.users = {}, 0, []
 
-    def __call__(self, config):
+    def __call__(self, config, user=None):
         self.calls += 1
+        self.users.append(user)
         if isinstance(self.answer, Exception):
             raise self.answer
         return self.answer
@@ -122,17 +127,29 @@ class GatewayTests(SimpleTestCase):
             "STATE_DIRECTORY": str(directory / "state"),
         })
         self.cabinet = FakeCabinet()
+        self.keys, self.key_fetches = {}, 0  # the personal keys the cabinet lists
         self.logs, self.reports = [], []
         self.enterContext(patch.object(gateway, "cabinet", self.cabinet))
+        self.enterContext(patch.object(gateway, "fetch_keys", self.fetch_keys))
         self.enterContext(patch.object(gateway, "report_usage", self.report))
-        self.enterContext(patch.object(gateway, "log", lambda event, **fields: self.logs.append(event)))
+        self.enterContext(patch.object(gateway, "log", lambda event, **fields: self.logs.append((event, fields))))
         self.enterContext(patch.object(gateway, "POLL", 0.05))
 
-    def report(self, config, attempt, seq, requests, busy_seconds, load_seconds):
+    def fetch_keys(self, config):
+        self.key_fetches += 1
+        return self.keys
+
+    def report(self, config, attempt, seq, requests, busy_seconds, load_seconds, users):
         """A usage call to the cabinet: it is recorded and accepted."""
         self.reports.append({"attempt": attempt, "seq": seq, "requests": requests,
-                             "busy_seconds": busy_seconds, "load_seconds": load_seconds})
+                             "busy_seconds": busy_seconds, "load_seconds": load_seconds, "users": users})
         return "ok"
+
+    def events(self, name):
+        return [fields for event, fields in self.logs if event == name]
+
+    def count(self, event):
+        return sum(1 for name, _ in self.logs if name == event)
 
     async def serve(self, loaded=True, key=KEY):
         """The gateway and the model server of its task, both in this loop."""
@@ -161,7 +178,7 @@ class GatewayTests(SimpleTestCase):
             for headers in ({}, {"Authorization": "Bearer " + "x" * 64}, {"x-api-key": KEY + "0"}):
                 status, _, body = parsed(await ask(self.port, headers=headers))
                 self.assertEqual((status, json.loads(body)["error"]["type"]), (401, "authentication_error"))
-            self.assertEqual((self.cabinet.calls, self.logs.count("MODEL_READY")), (0, 0))
+            self.assertEqual((self.cabinet.calls, self.count("MODEL_READY")), (0, 0))
             await self.stop(listener)
 
         asyncio.run(scenario())
@@ -180,10 +197,11 @@ class GatewayTests(SimpleTestCase):
             method, _, forwarded, payload = sent[-1]
             self.assertEqual((method, payload), ("POST", b'{"prompt":"hi"}'))
             self.assertEqual(forwarded["authorization"], f"Bearer {KEY}")
+            self.assertEqual(set(self.cabinet.users), {None})  # the server's own key wakes for nobody in particular
             # Ready now: the next request goes straight to the model, without asking the cabinet.
             calls = self.cabinet.calls
             self.assertEqual(parsed(await ask(self.port))[0], 200)
-            self.assertEqual((self.cabinet.calls, self.logs.count("MODEL_READY")), (calls, 1))
+            self.assertEqual((self.cabinet.calls, self.count("MODEL_READY")), (calls, 1))
             await self.stop(listener)
 
         asyncio.run(scenario())
@@ -194,7 +212,7 @@ class GatewayTests(SimpleTestCase):
             asyncio.create_task(self.load_later(0.3))
             answers = await asyncio.gather(*(ask(self.port) for _ in range(5)))
             self.assertEqual([parsed(answer)[0] for answer in answers], [200] * 5)
-            self.assertEqual(self.logs.count("MODEL_READY"), 1)
+            self.assertEqual(self.count("MODEL_READY"), 1)
             await self.stop(listener)
 
         asyncio.run(scenario())
@@ -208,7 +226,7 @@ class GatewayTests(SimpleTestCase):
             started = time.monotonic()
             self.assertEqual(parsed(await ask(self.port))[0], 200)
             self.assertGreaterEqual(time.monotonic() - started, 0.15)
-            self.assertEqual(self.logs.count("MODEL_READY"), 2)
+            self.assertEqual(self.count("MODEL_READY"), 2)
             await self.stop(listener)
 
         asyncio.run(scenario())
@@ -380,9 +398,115 @@ class GatewayTests(SimpleTestCase):
 
         asyncio.run(scenario())
 
+    def test_a_personal_key_reaches_the_server_as_its_own_key(self):
+        async def scenario():
+            self.keys[DIGEST] = (7, "alice", True)
+            listener = await self.serve(loaded=False)
+            asyncio.create_task(self.load_later(0.2))
+            status, _, body = parsed(await ask(self.port, headers={"Authorization": f"Bearer {PERSONAL}"}))
+            self.assertEqual((status, body.count(b"data:")), (200, EVENTS))
+            self.assertEqual(self.fake.requests[-1][2]["authorization"], f"Bearer {KEY}")
+            self.assertEqual(self.events("REQUEST")[-1]["user"], "alice")
+            await self.model.flush()
+            self.assertEqual([(item["user"], item["requests"]) for item in self.reports[-1]["users"]], [(7, 1)])
+            await self.stop(listener)
+
+        asyncio.run(scenario())
+
+    def test_a_personal_key_stays_in_the_header_it_came_and_no_other_credential_passes(self):
+        async def scenario():
+            self.keys[DIGEST] = (7, "alice", True)
+            listener = await self.serve()
+            self.assertEqual(parsed(await ask(self.port, headers={"x-api-key": PERSONAL}))[0], 200)
+            forwarded = self.fake.requests[-1][2]
+            self.assertEqual((forwarded["x-api-key"], "authorization" in forwarded), (KEY, False))
+            self.assertEqual(parsed(await ask(
+                self.port, headers={"Authorization": f"Bearer {PERSONAL}", "x-api-key": "another-secret"}))[0], 200)
+            forwarded = self.fake.requests[-1][2]
+            self.assertEqual((forwarded["authorization"], "x-api-key" in forwarded), (f"Bearer {KEY}", False))
+            await self.stop(listener)
+
+        asyncio.run(scenario())
+
+    def test_an_unknown_key_is_refused_without_a_wake(self):
+        async def scenario():
+            listener = await self.serve(loaded=False)
+            status, _, body = parsed(await ask(self.port, headers={"Authorization": "Bearer " + "u" * 60}))
+            self.assertEqual((status, json.loads(body)["error"]["type"]), (401, "authentication_error"))
+            self.assertEqual((self.cabinet.calls, self.key_fetches), (0, 1))  # the list is asked for once
+            await self.stop(listener)
+
+        asyncio.run(scenario())
+
+    def test_a_key_issued_a_moment_ago_is_found_by_the_next_request(self):
+        async def scenario():
+            listener = await self.serve()
+            personal = {"Authorization": f"Bearer {PERSONAL}"}
+            self.assertEqual(parsed(await ask(self.port, headers=personal))[0], 401)
+            self.keys[DIGEST] = (7, "alice", True)  # the user issued the key in the cabinet
+            self.model.keys_at = 0.0  # the list the gateway has is older than the grace period
+            self.assertEqual(parsed(await ask(self.port, headers=personal))[0], 200)
+            self.assertEqual(parsed(await ask(self.port, headers={"Authorization": "Bearer " + "u" * 60}))[0], 401)
+            self.assertEqual(self.key_fetches, 2)  # a fresh list is not asked for again at once
+            await self.stop(listener)
+
+        asyncio.run(scenario())
+
+    def test_a_user_without_gpu_hours_is_refused(self):
+        async def scenario():
+            self.keys[DIGEST] = (7, "alice", False)
+            listener = await self.serve(loaded=False)
+            status, _, body = parsed(await ask(self.port, headers={"Authorization": f"Bearer {PERSONAL}"}))
+            self.assertEqual((status, json.loads(body)["error"]["type"]), (402, "insufficient_quota"))
+            self.assertEqual(self.cabinet.calls, 0)
+            await self.stop(listener)
+
+        asyncio.run(scenario())
+
+    def test_the_wake_is_asked_for_the_user_of_the_request_that_started_it(self):
+        async def scenario():
+            self.keys[DIGEST] = (7, "alice", True)
+            listener = await self.serve(loaded=False)
+            asyncio.create_task(self.load_later(0.2))
+            first = asyncio.create_task(ask(self.port, headers={"Authorization": f"Bearer {PERSONAL}"}))
+            while not self.cabinet.calls:
+                await asyncio.sleep(0.01)
+            self.assertEqual(parsed(await ask(self.port))[0], 200)
+            self.assertEqual((await first).count(b"data:"), EVENTS)
+            self.assertEqual(set(self.cabinet.users), {7})  # one wake for both: the load bills to who asked first
+            await self.stop(listener)
+
+        asyncio.run(scenario())
+
+    def test_the_keys_are_asked_for_while_the_gateway_runs(self):
+        async def scenario():
+            model = gateway.Model(self.config, KEY)
+            with patch.object(gateway, "REPORT_SECONDS", 0.05):
+                housekeeping = asyncio.create_task(gateway.maintain(model))
+                await asyncio.sleep(0.12)
+                housekeeping.cancel()
+            self.assertGreaterEqual(self.key_fetches, 2)  # also while the model is asleep
+
+        asyncio.run(scenario())
+
+    def test_an_unreachable_cabinet_leaves_the_keys_the_gateway_has(self):
+        async def scenario():
+            model = gateway.Model(self.config, KEY)
+            model.keys = {DIGEST: (7, "alice", True)}
+            with patch.object(gateway, "fetch_keys", lambda config: None):
+                await model.refresh_keys()
+                await model.refresh_keys()
+            self.assertEqual(model.keys, {DIGEST: (7, "alice", True)})
+            self.assertEqual(self.logs, [("KEYS_UNAVAILABLE", {})])  # the outage is reported once
+            model.keys_at = 0.0
+            await model.refresh_keys()
+            self.assertEqual(model.keys, {})  # the cabinet is back: its list replaces the old one
+
+        asyncio.run(scenario())
+
 
 class UsageTests(SimpleTestCase):
-    """What the gateway measures itself: merged busy windows, load seconds, and the reports of them."""
+    """What the gateway measures itself: busy windows per user, load seconds, and the reports of them."""
 
     def setUp(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
@@ -392,31 +516,67 @@ class UsageTests(SimpleTestCase):
         self.enterContext(patch.object(gateway, "report_usage", self.report))
         self.enterContext(patch.object(gateway, "log", lambda event, **fields: self.logs.append(event)))
 
-    def report(self, config, attempt, seq, requests, busy_seconds, load_seconds):
+    def report(self, config, attempt, seq, requests, busy_seconds, load_seconds, users):
         self.reports.append({"attempt": attempt, "seq": seq, "requests": requests,
-                             "busy_seconds": busy_seconds, "load_seconds": load_seconds})
+                             "busy_seconds": busy_seconds, "load_seconds": load_seconds, "users": users})
         return self.outcomes.pop(0) if self.outcomes else "ok"
 
     def saved(self, **fields):
         self.state.mkdir(parents=True, exist_ok=True)
         self.state.joinpath("usage.json").write_text(json.dumps({"attempt": "old", **fields}))
 
+    def shares(self):
+        """(user, requests, busy seconds) of the last report's split; None is the server's own key."""
+        return [(item["user"], item["requests"], item["busy_seconds"]) for item in self.reports[-1]["users"]]
+
     def test_parallel_requests_bill_one_merged_window(self):
         async def scenario():
             model = gateway.Model(self.config, KEY)
             model.attempt = "attempt"
-            model.add_busy(0.0, 10.0)
-            model.add_busy(5.0, 20.0)
-            model.add_busy(30.0, 35.0)
+            model.add_busy(None, 0.0, 10.0)
+            model.add_busy(None, 5.0, 20.0)
+            model.add_busy(None, 30.0, 35.0)
             await model.flush()
             self.assertEqual((self.reports[-1]["busy_seconds"], self.reports[-1]["requests"]), (25, 3))
-            model.add_busy(20.0, 27.0)  # the merged window grows: only its new part bills again
+            self.assertEqual(self.shares(), [(None, 3, 25)])
+            model.add_busy(None, 20.0, 27.0)  # the merged window grows: only its new part bills again
             await model.flush()
-            self.assertEqual(self.reports[-1]["busy_seconds"], 7)
-            model.add_busy(1.0, 3.0)  # time inside a window the cabinet has already billed
+            self.assertEqual((self.reports[-1]["busy_seconds"], self.shares()), (7, [(None, 1, 7)]))
+            model.add_busy(None, 1.0, 3.0)  # time inside a window the cabinet has already billed
             await model.flush()
             self.assertEqual(self.reports[-1]["busy_seconds"], 0)
+            self.assertEqual(self.shares(), [(None, 1, 0)])  # the request is still counted
             self.assertEqual([item["seq"] for item in self.reports], [1, 2, 3])
+
+        asyncio.run(scenario())
+
+    def test_each_user_pays_for_their_own_windows(self):
+        async def scenario():
+            model = gateway.Model(self.config, KEY)
+            model.attempt = "attempt"
+            model.add_busy(7, 0.0, 10.0)
+            model.add_busy(8, 5.0, 20.0)
+            model.add_busy(7, 8.0, 30.0)  # this user's second request overlaps the first: one window
+            await model.flush()
+            self.assertEqual(self.reports[-1]["busy_seconds"], 30)  # the union says when the cards were busy
+            self.assertEqual(self.shares(), [(7, 2, 30), (8, 1, 15)])  # and each user pays for their own time
+            self.assertEqual(json.loads(self.state.joinpath("usage.json").read_text())["windows"], {
+                "7": [[0.0, 30.0]], "8": [[5.0, 20.0]]})
+
+        asyncio.run(scenario())
+
+    def test_a_report_takes_so_many_users_and_the_rest_wait_for_the_next_one(self):
+        async def scenario():
+            model = gateway.Model(self.config, KEY)
+            model.attempt = "attempt"
+            for user in range(gateway.MAX_REPORT_USERS + 6):
+                model.add_busy(user + 1, 0.0, 5.0)
+            await model.flush()
+            self.assertEqual(len(self.reports[-1]["users"]), gateway.MAX_REPORT_USERS)
+            await model.flush()
+            self.assertEqual((self.reports[-1]["seq"], len(self.reports[-1]["users"])), (2, 6))
+            await model.flush()  # nothing is left to report
+            self.assertEqual(len(self.reports), 2)
 
         asyncio.run(scenario())
 
@@ -437,7 +597,7 @@ class UsageTests(SimpleTestCase):
         async def scenario():
             model = gateway.Model(self.config, KEY)
             model.attempt = "attempt"
-            model.add_busy(0.0, 9.0)
+            model.add_busy(None, 0.0, 9.0)
             self.outcomes.append("retry")
             await model.flush()
             self.assertEqual(self.reports[-1]["busy_seconds"], 9)
@@ -452,12 +612,12 @@ class UsageTests(SimpleTestCase):
         async def scenario():
             model = gateway.Model(self.config, KEY)
             model.attempt = "attempt"
-            model.add_busy(0.0, 9.0)
+            model.add_busy(None, 0.0, 9.0)
             arrived, release = threading.Event(), threading.Event()
 
-            def report(config, attempt, seq, requests, busy_seconds, load_seconds):
+            def report(config, attempt, seq, requests, busy_seconds, load_seconds, users):
                 self.reports.append({"attempt": attempt, "seq": seq, "requests": requests,
-                                     "busy_seconds": busy_seconds, "load_seconds": load_seconds})
+                                     "busy_seconds": busy_seconds, "load_seconds": load_seconds, "users": users})
                 arrived.set()
                 release.wait(5)  # the gateway is stopped while the cabinet still takes the report
                 return "ok"
@@ -480,7 +640,7 @@ class UsageTests(SimpleTestCase):
         async def scenario():
             model = gateway.Model(self.config, KEY)
             model.attempt = "attempt"
-            model.add_busy(0.0, 9.0)
+            model.add_busy(None, 0.0, 9.0)
             self.outcomes.append("drop")
             await model.flush()
             self.assertEqual((model.attempt, model.seq, model.requests), (None, 0, 0))
@@ -493,19 +653,39 @@ class UsageTests(SimpleTestCase):
 
     def test_a_restart_reports_what_the_previous_process_measured(self):
         async def scenario():
-            self.saved(seq=3, reported=5.0, intervals=[[0.0, 12.0]], requests=2, load=1.0)
+            self.saved(seq=3, load=1.0, windows={"": [[0.0, 12.0]]}, counts={"": 2}, accepted={"": 5.0}, taken=5.0)
             model = gateway.Model(self.config, KEY)
             await model.switch("new")
-            self.assertEqual(self.reports, [{"attempt": "old", "seq": 4, "requests": 2,
-                                             "busy_seconds": 7, "load_seconds": 1}])
+            self.assertEqual(self.reports, [{"attempt": "old", "seq": 4, "requests": 2, "busy_seconds": 7,
+                                            "load_seconds": 1, "users": [{"user": None, "requests": 2, "busy_seconds": 7}]}])
             self.assertEqual((model.attempt, model.seq, model.busy_seconds()), ("new", 0, 0))
+            self.assertFalse(self.state.joinpath("usage.json").exists())
+
+        asyncio.run(scenario())
+
+    def test_a_saved_ledger_is_settled_per_user(self):
+        async def scenario():
+            self.saved(seq=5, windows={"7": [[0.0, 10.0]], "9": [[20.0, 25.0]]}, counts={"7": 1, "9": 2},
+                       accepted={"7": 4.0, "9": 0.0}, taken=9.0)
+            model = gateway.Model(self.config, KEY)
+            await model.switch("new")
+            self.assertEqual((self.reports[-1]["busy_seconds"], self.shares()), (6, [(7, 1, 6), (9, 2, 5)]))
+
+        asyncio.run(scenario())
+
+    def test_a_state_of_an_older_gateway_bills_the_owner(self):
+        async def scenario():
+            self.saved(seq=2, reported=0.0, intervals=[[0.0, 9.0]], requests=1, load=0.0)  # no users in it
+            model = gateway.Model(self.config, KEY)
+            await model.switch("new")
+            self.assertEqual((self.reports[-1]["busy_seconds"], self.shares()), (9, [(None, 1, 9)]))
             self.assertFalse(self.state.joinpath("usage.json").exists())
 
         asyncio.run(scenario())
 
     def test_a_settled_window_waits_for_an_unreachable_cabinet(self):
         async def scenario():
-            self.saved(seq=2, reported=0.0, intervals=[[0.0, 9.0]], requests=1, load=0.0)
+            self.saved(seq=2, windows={"7": [[0.0, 9.0]]}, counts={"7": 1}, accepted={"7": 0.0}, taken=0.0)
             self.outcomes.append("retry")
             model = gateway.Model(self.config, KEY)
             await model.switch("new")
@@ -520,12 +700,25 @@ class UsageTests(SimpleTestCase):
 
     def test_a_restart_in_the_middle_of_an_attempt_continues_its_numbering(self):
         async def scenario():
-            self.saved(attempt="attempt", seq=4, reported=10.0, intervals=[[0.0, 15.0]], requests=1, load=0.0)
+            self.saved(attempt="attempt", seq=4, windows={"7": [[0.0, 15.0]]}, counts={"7": 1},
+                       accepted={"7": 10.0}, taken=10.0)
             model = gateway.Model(self.config, KEY)
             await model.switch("attempt")
-            self.assertEqual((model.seq, model.reported, model.requests), (4, 10.0, 1))
+            self.assertEqual((model.seq, model.ledger.taken, model.requests), (4, 10.0, 1))
             await model.flush()
             self.assertEqual([(item["seq"], item["busy_seconds"]) for item in self.reports], [(5, 5)])
+            self.assertEqual(self.shares(), [(7, 1, 5)])
+
+        asyncio.run(scenario())
+
+    def test_an_unreadable_state_bills_nobody_and_still_numbers_the_reports(self):
+        async def scenario():
+            self.state.mkdir(parents=True, exist_ok=True)
+            self.state.joinpath("usage.json").write_text(json.dumps({"attempt": "old", "seq": "x", "windows": 5}))
+            model = gateway.Model(self.config, KEY)
+            await model.switch("new")  # nothing can be made of the file: it is dropped, not retried
+            self.assertEqual((self.reports[-1]["busy_seconds"], model.seq), (0, 0))
+            self.assertFalse(self.state.joinpath("usage.json").exists())
 
         asyncio.run(scenario())
 
@@ -580,11 +773,54 @@ class CabinetClientTests(SimpleTestCase):
 
         for code, expected in ((404, "retry"), (410, "drop"), (400, "drop"), (503, "retry")):
             with self.subTest(code=code), patch.object(gateway, "build_opener", return_value=opener(code)):
-                self.assertEqual(gateway.report_usage(self.config, "attempt", 1, 2, 30, 4), expected)
+                self.assertEqual(gateway.report_usage(self.config, "attempt", 1, 2, 30, 4, USERS), expected)
         accepted = MagicMock(status=200)
         accepted.read.return_value, accepted.__enter__.return_value = b'{"ok": true}', accepted
-        with patch.object(gateway, "build_opener", return_value=MagicMock(open=MagicMock(return_value=accepted))):
-            self.assertEqual(gateway.report_usage(self.config, "attempt", 1, 2, 30, 4), "ok")
+        with patch.object(gateway, "build_opener", return_value=MagicMock(open=MagicMock(return_value=accepted))), \
+                patch.object(gateway, "Request") as sent:
+            self.assertEqual(gateway.report_usage(self.config, "attempt", 1, 2, 30, 4, USERS), "ok")
+        self.assertEqual(json.loads(sent.call_args.args[1]), {
+            "attempt": "attempt", "seq": 1, "requests": 2, "busy_seconds": 30, "load_seconds": 4, "users": USERS})
+
+    def test_the_wake_names_the_user_of_the_key(self):
+        response = MagicMock(status=200)
+        response.read.return_value, response.__enter__.return_value = b'{"state": "running"}', response
+        with patch.object(gateway, "build_opener", return_value=MagicMock(open=MagicMock(return_value=response))), \
+                patch.object(gateway, "Request") as sent:
+            gateway.cabinet(self.config, 7)
+            gateway.cabinet(self.config)
+        self.assertEqual(json.loads(sent.call_args_list[0].args[1]), {"model": "qwen3.8-flash-next", "user": 7})
+        self.assertEqual(json.loads(sent.call_args_list[1].args[1]), {"model": "qwen3.8-flash-next"})
+
+    def test_a_user_without_gpu_hours_is_told_so_by_the_cabinets_reason(self):
+        spent = HTTPError("https://root-hub.ru/x", 402, "x", {}, io.BytesIO('{"error": "Исчерпаны GPU-часы месяца."}'.encode()))
+        unexplained = HTTPError("https://root-hub.ru/x", 402, "x", {}, io.BytesIO(b""))
+        for failure, expected in ((spent, (402, "insufficient_quota", "Исчерпаны GPU-часы месяца.")),
+                                  (unexplained, (502, "server_error", "Кабинет отказал в запуске модели."))):
+            with self.subTest(expected=expected), patch.object(
+                    gateway, "build_opener", return_value=MagicMock(open=MagicMock(side_effect=failure))):
+                with self.assertRaises(gateway.Refusal) as raised:
+                    gateway.cabinet(self.config, 7)
+            self.assertEqual((raised.exception.status, raised.exception.kind, raised.exception.message), expected)
+
+    def test_the_key_list_of_the_cabinet(self):
+        listed = MagicMock(status=200)
+        listed.read.return_value = json.dumps({"keys": [
+            {"digest": DIGEST, "user": 7, "name": "alice", "allowed": True},
+            {"digest": "not-a-digest", "user": 8, "name": "bob", "allowed": True},
+            {"digest": "f" * 64, "user": 0, "name": "zero", "allowed": True},
+            {"digest": "e" * 64, "user": 9, "name": "carol", "allowed": "yes"},
+            "junk",
+        ]}).encode()
+        listed.__enter__.return_value = listed
+        with patch.object(gateway, "build_opener", return_value=MagicMock(open=MagicMock(return_value=listed))), \
+                patch.object(gateway, "Request") as sent:
+            self.assertEqual(gateway.fetch_keys(self.config), {DIGEST: (7, "alice", True)})  # unusable rows are left out
+        self.assertEqual(sent.call_args.kwargs["headers"]["Authorization"], "Bearer " + "t" * 32)  # the wake token
+        for failure in (URLError("down"), HTTPError("https://root-hub.ru/x", 404, "x", {}, io.BytesIO(b""))):
+            with self.subTest(failure=failure), patch.object(
+                    gateway, "build_opener", return_value=MagicMock(open=MagicMock(side_effect=failure))):
+                self.assertIsNone(gateway.fetch_keys(self.config))
 
     def test_configuration_is_checked(self):
         self.assertFalse(gateway.Config({}).valid())  # no token and no key file

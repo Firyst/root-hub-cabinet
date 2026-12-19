@@ -1,0 +1,39 @@
+<section class="task-stack" aria-labelledby="chat-access-title">
+    <h2 id="chat-access-title">Доступ по API</h2>
+    <div class="cabinet-section task-stack">
+        <h3>Ключ API</h3>
+        {% if new_key %}
+            <p class="machine-action-message" role="status">Ключ создан. Скопируй его сейчас: повторно он не показывается.</p>
+            <p><code data-new-key>{{ new_key }}</code></p>
+            <button class="hero-button hero-button-secondary" type="button" data-copy="key">Копировать ключ</button>
+        {% elif model_key %}
+            <p>Ключ {{ model_key.hint }}…, создан {{ model_key.created_at|date:"d.m.Y" }}. В кабинете хранится только его отпечаток.</p>
+            <button class="hero-button hero-button-secondary" type="button" data-show-key>Перевыпустить ключ</button>
+            <dialog class="machine-dialog" aria-labelledby="chat-key-title" data-key-dialog>
+                <h2 id="chat-key-title">Перевыпустить ключ</h2>
+                <p>Прежний ключ перестанет работать в течение минуты. В клиентах, где он записан, его придётся заменить.</p>
+                <form class="machine-dialog-actions" method="post" action="{% url 'cabinet:chat-key' %}">
+                    {% csrf_token %}
+                    <button class="hero-button hero-button-secondary" type="button" data-key-cancel>Отмена</button>
+                    <button class="hero-button hero-button-primary" type="submit">Перевыпустить</button>
+                </form>
+            </dialog>
+        {% else %}
+            <p>Один ключ на пользователя. С ним сервер модели принимает запросы API OpenAI и Anthropic, а списывает квоту его владельцу.</p>
+            <form method="post" action="{% url 'cabinet:chat-key' %}">
+                {% csrf_token %}
+                <button class="hero-button hero-button-primary" type="submit">Создать ключ</button>
+            </form>
+        {% endif %}
+    </div>
+    {% if opencode %}
+        <div class="cabinet-section task-stack">
+            <h3>Подключение OpenCode</h3>
+            <p><strong>1.</strong> Сохрани ключ в файл <code>~/.config/opencode/root-hub.key</code> одной строкой, без пробелов.</p>
+            <p><strong>2.</strong> Добавь провайдера в <code>~/.config/opencode/opencode.json</code>. Замени <code>&lt;user&gt;</code> на имя своего пользователя.</p>
+            <pre class="task-log" data-opencode>{{ opencode }}</pre>
+            <button class="hero-button hero-button-secondary" type="button" data-copy="opencode">Копировать конфиг</button>
+            <p>Первый запрос к спящей модели ждёт загрузки 2–3 минуты, остальные отвечают сразу.</p>
+        </div>
+    {% endif %}
+</section>

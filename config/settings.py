@@ -132,3 +132,7 @@ MODEL_WAKE_DIGEST = os.environ.get("MODEL_WAKE_DIGEST", "")
 MODEL_SERVICES = json.loads(os.environ.get("MODEL_SERVICES", "{}"))
 if not isinstance(MODEL_SERVICES, dict):
     raise ValueError("Invalid MODEL_SERVICES: expected an object of model names")
+
+# Where the model API answers for clients, e.g. https://ai.root-hub.ru/v1. The chat page prints it in its
+# instructions for OpenCode; empty leaves the instructions out.
+MODEL_API_URL = os.environ.get("MODEL_API_URL", "").rstrip("/")

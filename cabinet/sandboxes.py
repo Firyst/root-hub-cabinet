@@ -14,6 +14,7 @@ from . import task_connections
 from .provisioning import GUEST_LOGIN
 from .task_forms import TaskJobForm
 from .task_models import TaskAttempt, TaskEnvironment, TaskJob
+from .task_scheduler import worker_capacity
 from .task_volumes import save_job_with_volumes, visible_volumes
 from .views import CabinetView
 
@@ -85,8 +86,10 @@ class SandboxForm(forms.ModelForm):
         self.fields["volumes"].queryset = visible_volumes(owner).filter(on_compute=True).select_related("owner")
         self.fields["home"].queryset = self.fields["volumes"].queryset.filter(owner=owner, access="private")
         self.fields["volumes"].label = "Дополнительные тома"
-        self.fields["vcpus"].widget.attrs["max"] = 14
-        self.fields["ram_mib"].widget.attrs["max"] = 69632
+        # What the worker offers: every logical CPU it may run on, and its memory budget for tasks.
+        self.capacity = worker_capacity()
+        if self.capacity:
+            self.fields["vcpus"].widget.attrs["max"], self.fields["ram_mib"].widget.attrs["max"] = self.capacity
 
     def clean(self):
         data = super().clean()
@@ -94,8 +97,8 @@ class SandboxForm(forms.ModelForm):
             raise forms.ValidationError("Добавь публичный ключ в настройках аккаунта.")
         if not GUEST_LOGIN.fullmatch(self.owner.username):
             raise forms.ValidationError("Логин аккаунта не подходит для SSH. Обратись к администратору.")
-        if data.get("vcpus", 0) > 14 or data.get("ram_mib", 0) > 69632:
-            raise forms.ValidationError("На Compute доступно до 14 vCPU и 69632 МиБ RAM.")
+        if self.capacity and (data.get("vcpus", 0) > self.capacity[0] or data.get("ram_mib", 0) > self.capacity[1]):
+            raise forms.ValidationError(f"На Compute доступно до {self.capacity[0]} vCPU и {self.capacity[1]} МиБ RAM.")
         return data
 
     def save(self):

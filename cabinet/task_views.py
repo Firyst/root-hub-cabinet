@@ -1,4 +1,5 @@
 import shlex
+from collections import defaultdict
 from datetime import timedelta
 
 from django.conf import settings
@@ -64,6 +65,16 @@ def compute_panels(now, occupied=None):
         }
 
 
+def quota_panel(owner, now):
+    """The month's GPU hours of a user, with the shares of the quota bar: spent, then reserved up to the limit."""
+    quota = quota_status(owner.pk, now)
+    # A quota may have been reduced after a reservation was made.
+    quota["used_bar"] = min(quota["used"], quota["limit"])
+    quota["reserved_bar"] = min(quota["reserved"], quota["limit"] - quota["used_bar"])
+    quota.update({key + "_hours": quota[key] / 3600 for key in ("limit", "used", "reserved", "available")})
+    return quota
+
+
 def dashboard(owner):
     now = timezone.now()
     node = None if settings.COMPUTE_TOKENS else latest_node()
@@ -79,11 +90,7 @@ def dashboard(owner):
     running = list(mine.filter(state__in=ACTIVE_STATES).order_by("-created_at"))
     waiting = list(mine.filter(state="queued").order_by("priority", "created_at"))
     finished = list(mine.exclude(state__in=UNFINISHED).order_by("-finished_at", "-created_at")[:51])
-    quota = quota_status(owner.pk, now)
-    # A quota may have been reduced after a reservation was made.
-    quota["used_bar"] = min(quota["used"], quota["limit"])
-    quota["reserved_bar"] = min(quota["reserved"], quota["limit"] - quota["used_bar"])
-    quota.update({key + "_hours": quota[key] / 3600 for key in ("limit", "used", "reserved", "available")})
+    quota = quota_panel(owner, now)
     return {
         "compute": list(compute_panels(now, occupied)), "node": node, "metrics": metrics, "fresh": fresh, "gpus": gpus, "quota": quota,
         "ram": capacity((metrics["ram_total_mib"] - metrics["ram_free_mib"]) / 1024, metrics["ram_total_mib"] / 1024)
@@ -103,6 +110,20 @@ def get_task(owner, pk):
     return get_object_or_404(tasks, pk=pk)
 
 
+def who_paid(attempt):
+    """The users an attempt billed, as "login — GPU hours (requests)" lines of a standing model task."""
+    requests = defaultdict(int)
+    for report in attempt.usage_reports.values_list("users", flat=True):
+        for share in report:
+            requests[share["user"]] += share["requests"]
+    charges = attempt.charges.select_related("owner").order_by("owner__username")
+    return [
+        f"{charge.owner.username} — {(charge.used_seconds / 3600):.2f}"
+        + (f" ({requests[charge.owner_id]} зап.)" if requests[charge.owner_id] else "")
+        for charge in charges
+    ]
+
+
 def task_detail(owner, pk):
     job = get_task(owner, pk)
     attempts = list(job.attempts.all())
@@ -116,6 +137,7 @@ def task_detail(owner, pk):
             used=Sum("used_seconds", default=0), reserved=Sum("reserved_seconds", default=0),
         )
         item.billed["hours"] = item.billed["used"] / 3600
+        item.paid = who_paid(item) if job.billing == TaskJob.Billing.USAGE else []
     return {
         "job": job, "attempt": attempts[0] if attempts else None, "attempts": attempts,
         "snapshot": (attempts[0].snapshots.filter(owner=owner).exclude(state="archived").order_by("-created_at").first()

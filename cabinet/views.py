@@ -84,6 +84,7 @@ class NodeHistoryView(LoginRequiredMixin, View):
         return JsonResponse({"points": points, "stale": not fresh})
 
 
+@method_decorator(never_cache, name="dispatch")
 class SectionView(CabinetView):
     template_name = "cabinet/section.html"
 
@@ -97,7 +98,9 @@ class SectionView(CabinetView):
         if section == "virtual-machines":
             context.update(vm_overview(self.request.user))
         elif section == "chat":
-            context.update(chat_views.panel(self.request.user))
+            # A new API key is shown by this one page and nowhere else.
+            context.update({**chat_views.panel(self.request.user), **chat_views.access(self.request.user),
+                            "new_key": self.request.session.pop("model_key", None)})
         return context
 
 

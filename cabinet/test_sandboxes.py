@@ -52,6 +52,21 @@ class SandboxTests(TestCase):
         cancel_job(job.pk)
         self.assertEqual(self.client.post(self.url, self.data).status_code, 302)
 
+    def test_resources_come_from_the_worker_report(self):
+        from .task_models import TaskNode
+        node, _ = TaskNode.objects.get_or_create(pk=1)  # a worker with 24 logical CPUs, as on Compute
+        node.metrics = {"cpus": 24, "ram_total_mib": 69632}
+        node.save()
+        self.assertContains(self.client.get(self.url), 'max="24"')
+        self.assertEqual(self.client.post(self.url, self.data | {"vcpus": 24, "ram_mib": 69632}).status_code, 302)
+        self.assertEqual(TaskJob.objects.get().vcpus, 24)
+        response = self.client.post(self.url, self.data | {"name": "wide", "vcpus": 25})
+        self.assertContains(response, "На Compute доступно до 24 vCPU и 69632 МиБ RAM.")
+        self.assertEqual(TaskJob.objects.count(), 1)
+        TaskJob.objects.all().delete()
+        node.delete()  # no report yet: the form does not guess a limit, the scheduler waits for the worker
+        self.assertEqual(self.client.post(self.url, self.data).status_code, 302)
+
     def test_permissions(self):
         volume = TaskVolume.objects.create(owner=self.other, name="data", storage="bulk", on_compute=True)
         self.client.post(self.url, self.data | {"volumes": [volume.pk]})

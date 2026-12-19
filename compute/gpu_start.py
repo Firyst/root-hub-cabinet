@@ -11,6 +11,8 @@ import sys
 import time
 from uuid import UUID
 SCRIPT = "/opt/root-hub/gpu_start.py"
+RAM_MIB = 69632  # the budget runtime.py keeps for containers
+MAX_SECONDS = 864_000  # the longest task of the cabinet: MAX_MINUTES in cabinet/task_models.py, ten days
 
 
 def radeon_cards(driver=Path("/sys/bus/pci/drivers/amdgpu")):
@@ -135,7 +137,8 @@ def launch(req):
     require(isinstance(cards, list) and 1 <= len(cards)
             <= 2 and len(set(cards)) == len(cards))
     devices = [render(card) for card in cards]
-    for key, limit in (("cpu", 14), ("ram", 69632), ("seconds", 86400)):
+    # A task may take every logical CPU the caller may run on, as runtime.py reports them to the cabinet.
+    for key, limit in (("cpu", len(os.sched_getaffinity(0))), ("ram", RAM_MIB), ("seconds", MAX_SECONDS)):
         require(type(req[key]) is int and 1 <= req[key] <= limit)
     cool(cards)
     runtime = "/run/user/" + str(pwd.getpwnam("rh-worker").pw_uid)

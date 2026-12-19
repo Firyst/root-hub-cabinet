@@ -89,7 +89,9 @@
                 {% if item.usage %}
                     <p>Запросов {{ item.usage.requests|unlocalize }} · работа с запросами {{ item.usage.busy_seconds|unlocalize }} с · загрузка модели {{ item.usage.load_seconds|unlocalize }} с</p>
                 {% endif %}
-                {% if job.billing == "usage" %}<p>Списано GPU-часов: {{ item.billed.hours|floatformat:2 }}</p>{% endif %}
+                {% if job.billing == "usage" %}
+                    <p>Списано GPU-часов: {{ item.billed.hours|floatformat:2 }}{% if item.paid %} — по пользователям: {{ item.paid|join:", " }}{% endif %}</p>
+                {% endif %}
                 {% if item.host_port %}<p>Тестовый проброс {{ item.host_port|unlocalize }}/{{ job.protocol }} → {{ job.container_port|unlocalize }}</p>{% endif %}
                 {% if item.finished_at %}<p>Завершена {{ item.finished_at|date:"d.m.Y, H:i:s" }} · Код выхода {{ item.exit_code }}</p>{% endif %}
                 <pre class="task-log">{{ item.log }}</pre>
