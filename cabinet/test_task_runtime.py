@@ -118,11 +118,11 @@ class CpuRuntimeTests(TestCase):
         job.refresh_from_db()
         self.assertEqual(job.state, TaskJob.State.FAILED)
 
-    def compute_job(self, resumable=True):
+    def compute_job(self, resumable=True, priority=TaskJob.Priority.BACKGROUND):
         self.engine.name = "compute"
         self.metrics.update(boot_id=str(uuid4()), gpu_devices=["gpu0"])
         TaskQuota.objects.create(owner=self.owner, monthly_gpu_hours=10)
-        job = self.job(gpu_count=1, priority=TaskJob.Priority.BACKGROUND, resumable=resumable)
+        job = self.job(gpu_count=1, priority=priority, resumable=resumable)
         self.claim()
         attempt = job.attempts.get()
         self.engine.inspect.return_value = {"Id": "running", "State": {"Status": "running"}}
@@ -130,7 +130,7 @@ class CpuRuntimeTests(TestCase):
         return job, attempt
 
     def test_preempt_checkpoint_then_resume_after_urgent(self):
-        job, attempt = self.compute_job()
+        job, attempt = self.compute_job(priority=TaskJob.Priority.NORMAL)
         port = job.connections.create(host_port=41011, target=22, status="active")
         urgent = self.job(gpu_count=1, priority=TaskJob.Priority.URGENT)
         self.claim()

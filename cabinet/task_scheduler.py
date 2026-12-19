@@ -218,8 +218,10 @@ def preempt_for(job, attempts, metrics, devices, now):
     if len(still_running) != len(attempts) and fits(still_running):
         return True
     victims = []
-    for attempt in reversed(still_running):
-        if (attempt.job.priority == Priority.BACKGROUND and attempt.job.resumable and attempt.gpu_ids
+    # Free resources from background jobs first, then from ordinary jobs.
+    candidates = sorted(reversed(still_running), key=lambda attempt: attempt.job.priority, reverse=True)
+    for attempt in candidates:
+        if (attempt.job.priority > job.priority and attempt.job.resumable and attempt.gpu_ids
                 and not attempt.job.ssh_login and attempt.deadline > now):
             victims.append(attempt)
             remaining = [item for item in still_running if item not in victims]

@@ -119,13 +119,43 @@ class TaskSchedulerTests(TestCase):
         self.step(config=config)
         self.assertEqual(background.attempts.first().progress_done, 2)
 
-    def test_urgent_does_not_stop_non_resumable_or_normal_jobs(self):
+    def test_urgent_does_not_stop_non_resumable_jobs(self):
         background = self.job(priority=Priority.BACKGROUND)
-        normal = self.job(resumable=True)
+        normal = self.job(resumable=False)
         self.step()
         urgent = self.job(2, priority=Priority.URGENT)
         self.step()
         self.assertEqual([self.state(job) for job in (background, normal, urgent)], [State.RUNNING, State.RUNNING, State.QUEUED])
+
+    def test_urgent_can_preempt_normal_with_checkpoint(self):
+        config = MockConfig(gpu_count=1)
+        normal = self.job(priority=Priority.NORMAL, resumable=True)
+        self.step(config=config)
+        urgent = self.job(priority=Priority.URGENT)
+        self.step(config=config)
+        self.assertEqual(self.state(normal), State.STOPPING)
+        self.step(config=config)
+        self.assertEqual(self.state(normal), State.QUEUED)
+        self.assertEqual(self.state(urgent), State.RUNNING)
+
+    def test_urgent_prefers_background_before_normal(self):
+        background = self.job(priority=Priority.BACKGROUND, resumable=True)
+        normal = self.job(priority=Priority.NORMAL, resumable=True)
+        self.step()
+        urgent = self.job(priority=Priority.URGENT)
+        self.step()
+        self.assertEqual(self.state(background), State.STOPPING)
+        self.assertEqual(self.state(normal), State.RUNNING)
+        self.assertEqual(self.state(urgent), State.QUEUED)
+
+    def test_urgent_does_not_preempt_other_urgent(self):
+        config = MockConfig(gpu_count=1)
+        first = self.job(priority=Priority.URGENT, resumable=True)
+        self.step(config=config)
+        second = self.job(priority=Priority.URGENT)
+        self.step(config=config)
+        self.assertEqual(self.state(first), State.RUNNING)
+        self.assertEqual(self.state(second), State.QUEUED)
 
     def test_urgent_does_not_evict_when_already_waiting_for_enough_resources(self):
         config = MockConfig(checkpoint_delay=3)
