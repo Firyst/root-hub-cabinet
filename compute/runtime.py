@@ -15,6 +15,13 @@ GPU_LABEL = "org.roothub.task.gpu"
 ROOTS = {"bulk": Path("/srv/root-hub/bulk/volumes"), "reliable": Path("/srv/root-hub/reliable")}
 PREFIX = "root-hub-task-"
 LABEL = "org.roothub.task.attempt"
+RAM_MIB = 69632  # what the tasks together may take of the machine's memory; the rest stays to its system
+MAX_SECONDS = 864_000  # the longest task of the cabinet: MAX_MINUTES in cabinet/task_models.py, ten days
+
+
+def cpus():
+    """Every logical CPU the worker may run on: tasks may take the whole machine."""
+    return len(os.sched_getaffinity(0))
 
 
 def radeon_cards(driver=Path("/sys/bus/pci/drivers/amdgpu")):
@@ -212,7 +219,7 @@ def create(req, name):
     check(os.geteuid() != 0)
     image = req["image"]
     check(re.fullmatch(r"sha256:[0-9a-f]{64}", image))
-    for key, limit in (("cpu", 14), ("ram", 69632), ("seconds", 604800)):
+    for key, limit in (("cpu", cpus()), ("ram", RAM_MIB), ("seconds", MAX_SECONDS)):
         check(type(req[key]) is int and 0 < req[key] <= limit)
     argv = req["argv"]
     check(isinstance(argv, list) and all(isinstance(x, str) and "\0" not in x for x in argv))
@@ -294,7 +301,7 @@ def execute(req):
         with open("/proc/meminfo") as f:
             mem = {line.split(":")[0]: int(line.split()[1])//1024 for line in f if line.startswith(("MemAvailable:", "MemTotal:"))}
         return dict(boot_id=Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
-                    cpus=min(14, len(os.sched_getaffinity(0))), ram_total_mib=min(69632, mem["MemTotal"]),
+                    cpus=cpus(), ram_total_mib=min(RAM_MIB, mem["MemTotal"]),
                     ram_free_mib=max(0, mem["MemAvailable"]-2048), load=os.getloadavg(), mock=False, disks=[], gpus=[], gpu_devices=available())
     if action == "image":
         check(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,254}", req["image"]))

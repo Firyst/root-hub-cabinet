@@ -22,6 +22,18 @@ def lock_node():
     return node
 
 
+def worker_capacity():
+    """(logical CPUs, RAM MiB) the worker offers to tasks as it reports them; None without a report.
+
+    The scheduler admits a task by these numbers, and the worker refuses a container above them.
+    """
+    node = TaskNode.objects.filter(pk=1).first()
+    metrics = node.metrics if node else None
+    if metrics and metrics.get("cpus") and metrics.get("ram_total_mib"):
+        return metrics["cpus"], metrics["ram_total_mib"]
+    return None
+
+
 def month_start(moment):
     return timezone.localtime(moment, timezone.get_default_timezone()).date().replace(day=1)
 

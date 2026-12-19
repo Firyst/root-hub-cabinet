@@ -134,7 +134,7 @@ Compute не проброшен наружу.
 ```
 MODEL_WAKE_DIGEST=<строка из вывода deploy/model_gateway.sh>
 MODEL_API_URL='https://ai.root-hub.ru/v1'
-MODEL_SERVICES='{"qwen3.8-flash-next":{"title":"Qwen3.8 Flash Next","owner":"philipp","environment":"<UUID окружения>","volumes":["<UUID домашнего тома>","<UUID тома с весами>"],"argv":["/usr/bin/python3","/volumes/<UUID домашнего тома>/qwen-flash-next/strata-serve/serve.py"],"port":8095,"gpu_count":2,"vcpus":14,"ram_mib":65536,"max_minutes":1440,"idle_seconds":600,"context_tokens":131072,"output_tokens":32768}}'
+MODEL_SERVICES='{"qwen3.8-flash-next":{"title":"Qwen3.8 Flash Next","owner":"philipp","environment":"<UUID окружения>","volumes":["<UUID домашнего тома>","<UUID тома с весами>"],"argv":["/usr/bin/python3","/volumes/<UUID домашнего тома>/qwen-flash-next/strata-serve/serve.py"],"port":8095,"gpu_count":2,"vcpus":24,"ram_mib":65536,"max_minutes":1440,"idle_seconds":600,"context_tokens":131072,"output_tokens":32768}}'
 ```
 
 | Поле | Смысл |
@@ -230,3 +230,6 @@ server {
   обновит список — раз в минуту.
 * Учёт по факту: запрос, начавшийся с остатком квоты, дослуживается целиком.
 * Модель не уступает видеокарты задаче, которая ждёт в очереди.
+* С `vcpus` на все CPU воркера (24 на Compute) задача-сервер занимает всю машину:
+  пока она стоит в очереди или работает, другие задачи не стартуют, а пока работает
+  любая задача, модель не просыпается и клиенты API получают 503.

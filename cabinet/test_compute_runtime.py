@@ -45,13 +45,19 @@ class ComputeTests(TestCase):
     def test_restricted_requests(self):
         req = dict(action="create", id=str(uuid4()), image=self.env.image_id, mounts=[],
                    ram=256, cpu=1, seconds=60, argv=["--privileged"])
-        with patch.object(runtime, "run") as run:
-            for invalid in [dict(image="--privileged"), dict(id="../etc"), dict(cpu=15),
+        with patch.object(runtime.os, "sched_getaffinity", return_value=set(range(24))), \
+                patch.object(runtime, "run") as run:
+            for invalid in [dict(image="--privileged"), dict(id="../etc"), dict(cpu=25),
+                            dict(seconds=runtime.MAX_SECONDS + 1), dict(seconds=runtime.MAX_SECONDS * 2),
                             dict(job_id="bad", attempt=1), dict(job_id=str(uuid4()), attempt=True),
                             dict(mounts=[("bulk", "../etc", False)]), dict(action="exec")]:
                 with self.assertRaises((ValueError, KeyError)):
                     runtime.execute(req | invalid)
             run.assert_not_called()
+            # The whole machine for the whole longest task of the cabinet: nothing less is cut off.
+            runtime.execute(req | dict(cpu=24, seconds=runtime.MAX_SECONDS, argv=[], mounts=[]))
+            self.assertEqual(run.call_args.args[run.call_args.args.index("--cpus")+1], "24")
+            run.reset_mock()
             runtime.execute(req | dict(job_id=str(self.job.pk), attempt=2))
             args = run.call_args.args
             self.assertIn("RH_JOB_ID=" + str(self.job.pk), args)
@@ -60,6 +66,29 @@ class ComputeTests(TestCase):
             self.assertEqual(args[args.index("--timeout")+1], "255")
             self.assertIn("--network=pasta:-4,--no-map-gw", args)
             self.assertEqual(args[-2:], ("a"*64, "--privileged"))
+
+    def test_a_task_may_take_the_whole_machine_for_the_cabinets_longest_time(self):
+        from compute import gpu_start
+        from .task_models import MAX_MINUTES
+        # Both scripts are installed apart from the cabinet and cannot import it: they keep its limits.
+        self.assertEqual(runtime.MAX_SECONDS, MAX_MINUTES * 60)
+        self.assertEqual((gpu_start.MAX_SECONDS, gpu_start.RAM_MIB), (runtime.MAX_SECONDS, runtime.RAM_MIB))
+        with patch.object(runtime.os, "sched_getaffinity", return_value=set(range(24))), \
+                patch.object(runtime, "available", return_value=()):
+            self.assertEqual(runtime.execute(dict(action="metrics"))["cpus"], 24)  # what the scheduler admits by
+        req = dict(id=str(uuid4()), cards=[CARDS[0]], cpu=24, ram=runtime.RAM_MIB, seconds=runtime.MAX_SECONDS)
+        with patch.object(gpu_start, "render", return_value="/dev/dri/renderD128"), \
+                patch.object(gpu_start, "cool"), patch.object(gpu_start.pwd, "getpwnam"), \
+                patch.object(gpu_start.os, "sched_getaffinity", return_value=set(range(24))), \
+                patch.object(gpu_start.subprocess, "run") as run:
+            gpu_start.launch(req)
+            self.assertIn(f"CPUQuota={24 * 100}%", run.call_args.args[0])
+            self.assertIn(f"RuntimeMaxSec={MAX_MINUTES * 60 + 205}", run.call_args.args[0])
+            run.reset_mock()
+            for bad in (dict(cpu=25), dict(seconds=runtime.MAX_SECONDS + 1), dict(ram=runtime.RAM_MIB + 1)):
+                with self.assertRaises(ValueError):
+                    gpu_start.launch(req | bad)
+            run.assert_not_called()
 
     def test_home_requires_writable_sandbox_mount(self):
         uid = str(uuid4())
