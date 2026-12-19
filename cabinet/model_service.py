@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+from collections import defaultdict
 from datetime import timedelta
 from functools import reduce
 from operator import or_
@@ -28,10 +29,12 @@ ACTIVE = (State.QUEUED, State.RUNNING, State.STOPPING)
 JOB_PREFIX = "Сервер модели "
 RETRY_SECONDS = 60  # a task that failed to start is not queued again at once
 IDLE_DIVISOR = 10  # GPU time the model holds the cards without a request bills at one tenth
+MAX_REPORT_USERS = 64  # users in one usage report; the rest wait for the next one
 RANGES = {
     "port": (1, 65535), "gpu_count": (0, 2), "vcpus": (1, 32767), "ram_mib": (128, 2**31 - 1),
     "max_minutes": (1, 1440), "idle_seconds": (60, 86400),
 }
+OPTIONAL_RANGES = {"context_tokens": (1, 2**31 - 1), "output_tokens": (1, 2**31 - 1)}  # for clients' configs
 PHASES = {
     "queued": ("В очереди", "Ждёт свободных видеокарт и памяти."),
     "loading": ("Загружается", "Модель грузится в память видеокарт, обычно 2–3 минуты."),
@@ -43,6 +46,10 @@ PHASES = {
 
 class ServiceError(Exception):
     """The standing task cannot be queued: the configuration or what it refers to is unusable."""
+
+    def __init__(self, message, status=503):
+        super().__init__(message)
+        self.status = status
 
 
 def canonical(value):
@@ -72,6 +79,9 @@ def problem(name, service):
         return "volumes должен содержать UUID томов."
     for key, (low, high) in RANGES.items():
         if type(service.get(key)) is not int or not low <= service[key] <= high:
+            return f"{key} должен быть целым числом от {low} до {high}."
+    for key, (low, high) in OPTIONAL_RANGES.items():
+        if key in service and (type(service[key]) is not int or not low <= service[key] <= high):
             return f"{key} должен быть целым числом от {low} до {high}."
     return None
 
@@ -106,11 +116,18 @@ def standing(name=None):
     return owned(name).filter(state__in=ACTIVE).select_related("owner").order_by("created_at").first()
 
 
-def wake(name, now=None):
-    """The state of a model's standing task. Without an active one, a new task is queued."""
+def wake(name, user=None, now=None):
+    """The state of a model's standing task. Without an active one, a new task is queued.
+
+    user is who asks for the model: its load bills to them, and without GPU hours left they are refused.
+    """
     now = now or timezone.now()
     item = entry(name)
-    job = standing(name) or queue(name, item, now)
+    if user is not None:
+        quota = quota_status(user.pk, now)
+        if not quota["available"]:
+            raise ServiceError(f"Исчерпаны GPU-часы месяца, новая квота — {quota['renews']:%d.%m.%Y}.", status=402)
+    job = standing(name) or queue(name, item, now, user)
     attempt = job.attempts.filter(finished_at__isnull=True).first()
     return {
         "model": name, "job": str(job.pk), "state": job.state,
@@ -120,7 +137,7 @@ def wake(name, now=None):
     }
 
 
-def queue(name, item, now):
+def queue(name, item, now, user=None):
     """Queue the standing task. Under the scheduler lock, so that two wakes never queue two tasks."""
     owner = get_user_model().objects.filter(username=item["owner"]).first()
     if owner is None:
@@ -151,7 +168,7 @@ def queue(name, item, now):
             owner=owner, environment=environment, image_id=environment.image_id, name=job_name(name),
             argv=[*item["argv"], "--idle", str(item["idle_seconds"])], gpu_count=item["gpu_count"],
             vcpus=item["vcpus"], ram_mib=item["ram_mib"], max_minutes=item["max_minutes"],
-            priority=Priority.URGENT, billing=TaskJob.Billing.USAGE,
+            priority=Priority.URGENT, billing=TaskJob.Billing.USAGE, woke_by=user,
         )
         try:
             # The ranges are checked by problem(); the database constraints stand behind them.
@@ -187,32 +204,46 @@ def usage_totals(attempt):
     )
 
 
-def bill_window(attempt, now, busy_seconds=0, load_seconds=0):
+def bill_window(attempt, now, busy_seconds=0, load_seconds=0, users=()):
     """Bill the time since the previous report: busy and load in full, the rest at one tenth.
 
     The gateway reports while it forwards, so a window is short; the last window of an attempt is
     closed by finish_attempt and covers the whole idle tail. Cards count every kind of time, so
     two cards spend the quota twice as fast.
+
+    users is the report's split of the busy time, and each user pays for their own requests: the
+    server answers one request at a time, so a request that waited for another still holds the
+    cards. The rest is the owner's: the idle time, the requests made with the server's own key,
+    and the load of a session nobody personal woke.
     """
     last = attempt.usage_reports.order_by("-created_at").first()
     window_start = last.created_at if last else attempt.started_at
     window = max(0, int((now - window_start).total_seconds()))
     idle = max(0, window - busy_seconds - load_seconds)
     cards = len(attempt.gpu_ids) or attempt.job.gpu_count
-    charge, _ = TaskCharge.objects.get_or_create(
-        attempt=attempt, period=month_start(now), owner_id=attempt.job.owner_id)
-    TaskCharge.objects.filter(pk=charge.pk).update(
-        used_seconds=F("used_seconds") + cards * (busy_seconds + load_seconds + idle // IDLE_DIVISOR))
+    shares = defaultdict(int)  # user id, None for the owner
+    for item in users:
+        shares[item["user"]] += item["busy_seconds"]
+    # Whole seconds the split does not account for, a report without a split included.
+    shares[None] += max(0, busy_seconds - sum(item["busy_seconds"] for item in users))
+    shares[attempt.job.woke_by_id] += load_seconds
+    shares[None] += idle // IDLE_DIVISOR
+    period = month_start(now)
+    for user, seconds in shares.items():
+        if seconds:
+            owner_id = attempt.job.owner_id if user is None else user
+            charge, _ = TaskCharge.objects.get_or_create(attempt=attempt, period=period, owner_id=owner_id)
+            TaskCharge.objects.filter(pk=charge.pk).update(used_seconds=F("used_seconds") + cards * seconds)
 
 
-def apply_usage(attempt, now, seq, requests, busy_seconds, load_seconds):
+def apply_usage(attempt, now, seq, requests, busy_seconds, load_seconds, users=()):
     """One usage report of the gateway. False when a report of the same or an older seq was resent."""
     last = attempt.usage_reports.order_by("-seq").first()
     if last is not None and seq <= last.seq:
         return False
-    bill_window(attempt, now, busy_seconds, load_seconds)
-    ModelUsage.objects.create(attempt=attempt, seq=seq, requests=requests,
-                              busy_seconds=busy_seconds, load_seconds=load_seconds)
+    bill_window(attempt, now, busy_seconds, load_seconds, users)
+    ModelUsage.objects.create(attempt=attempt, seq=seq, requests=requests, busy_seconds=busy_seconds,
+                              load_seconds=load_seconds, users=list(users))
     return True
 
 
@@ -230,8 +261,11 @@ def enforce_quota(attempt, now):
     return False
 
 
-def session():
-    """The session of the chat page: the active task of any model and how far the model is."""
+def session(user=None):
+    """The session of the chat page: the active task of any model, how far the model is and what it worked on.
+
+    With a user, also what this user's requests cost them in the session.
+    """
     job = standing()
     if job is None:
         return None
@@ -252,10 +286,24 @@ def session():
         detail = f"Без запросов модель засыпает через {idle // 60} минут."
     usage = usage_totals(attempt) if attempt else None
     billed = attempt.charges.aggregate(used=Sum("used_seconds", default=0))["used"] if attempt else 0
+    mine = None
+    if attempt and user is not None:
+        requests = sum(share["requests"] for report in attempt.usage_reports.values_list("users", flat=True)
+                       for share in report if share["user"] == user.pk)
+        seconds = attempt.charges.filter(owner=user).aggregate(used=Sum("used_seconds", default=0))["used"]
+        mine = {"requests": requests, "hours": seconds / 3600} if requests or seconds else None
     return {
         "job": job, "title": item.get("title") or name, "phase": phase, "label": label, "detail": detail,
-        "usage": usage, "hours": billed / 3600,
+        "usage": usage, "hours": billed / 3600, "mine": mine,
     }
+
+
+def token_ok(request):
+    """Whether the caller is the model gateway: it knows the token whose SHA-256 the cabinet keeps."""
+    digest = settings.MODEL_WAKE_DIGEST
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    return bool(digest) and scheme == "Bearer" and len(token) >= 32 and constant_time_compare(
+        hashlib.sha256(token.encode()).hexdigest(), digest)
 
 
 @csrf_exempt
@@ -263,18 +311,17 @@ def session():
 @require_POST
 def wake_api(request):
     """host/v1/model/wake/: the model gateway on Compute asks for the standing task of a model."""
-    digest = settings.MODEL_WAKE_DIGEST
-    if not digest:
+    if not settings.MODEL_WAKE_DIGEST:
         return HttpResponse(status=404)
-    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    if scheme != "Bearer" or len(token) < 32 or not constant_time_compare(
-            hashlib.sha256(token.encode()).hexdigest(), digest):
+    if not token_ok(request):
         return HttpResponse(status=401)
     try:
         if request.content_type != "application/json" or len(request.body) > 4096:
             raise ValueError
         data = json.loads(request.body or b"{}")
-        if not isinstance(data, dict) or data.keys() - {"model"}:
+        if not isinstance(data, dict) or data.keys() - {"model", "user"}:
+            raise ValueError
+        if data.get("user") is not None and (type(data["user"]) is not int or data["user"] < 1):
             raise ValueError
         names = list(settings.MODEL_SERVICES)
         name = data.get("model") or (names[0] if len(names) == 1 else None)
@@ -282,10 +329,13 @@ def wake_api(request):
             raise ValueError
     except (ValueError, TypeError, AttributeError, RecursionError):
         return JsonResponse({"error": "invalid_payload"}, status=400)
+    # The user of a key that is gone or blocked bills nobody: the load falls to the task's owner.
+    asked = data.get("user")
+    user = get_user_model().objects.filter(pk=asked, is_active=True).first() if asked else None
     try:
-        return JsonResponse(wake(name))
+        return JsonResponse(wake(name, user))
     except ServiceError as error:
-        return JsonResponse({"error": str(error)}, status=503)
+        return JsonResponse({"error": str(error)}, status=error.status)
 
 
 @csrf_exempt
@@ -293,24 +343,30 @@ def wake_api(request):
 @require_POST
 def usage_api(request):
     """host/v1/model/usage/: the model gateway reports what a standing task's server worked on."""
-    digest = settings.MODEL_WAKE_DIGEST
-    if not digest:
+    if not settings.MODEL_WAKE_DIGEST:
         return HttpResponse(status=404)
-    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    if scheme != "Bearer" or len(token) < 32 or not constant_time_compare(
-            hashlib.sha256(token.encode()).hexdigest(), digest):
+    if not token_ok(request):
         return HttpResponse(status=401)
     try:
         if request.content_type != "application/json" or len(request.body) > 4096:
             raise ValueError
         data = json.loads(request.body or b"{}")
         keys = {"attempt", "seq", "requests", "busy_seconds", "load_seconds"}
-        if not isinstance(data, dict) or data.keys() - keys or keys - data.keys():
+        if not isinstance(data, dict) or data.keys() - keys - {"users"} or keys - data.keys():
             raise ValueError
         if type(data["seq"]) is not int or not 1 <= data["seq"] <= 1_000_000:
             raise ValueError
         for key in ("requests", "busy_seconds", "load_seconds"):
             if type(data[key]) is not int or not 0 <= data[key] <= 86_400:
+                raise ValueError
+        users = data.get("users", [])
+        if not isinstance(users, list) or len(users) > MAX_REPORT_USERS:
+            raise ValueError
+        for item in users:  # a user of the split, None being the model server's own key
+            if (not isinstance(item, dict) or item.keys() != {"user", "requests", "busy_seconds"}
+                    or not (item["user"] is None or type(item["user"]) is int and item["user"] > 0)
+                    or any(type(item[key]) is not int or not 0 <= item[key] <= 86_400
+                           for key in ("requests", "busy_seconds"))):
                 raise ValueError
         attempt_id = UUID(str(data["attempt"]))
     except (ValueError, TypeError, AttributeError, RecursionError):
@@ -320,11 +376,14 @@ def usage_api(request):
     ).first()
     if attempt is None:
         return JsonResponse({"error": "attempt_finished"}, status=410)
+    known = set(get_user_model().objects.filter(
+        pk__in=[item["user"] for item in users if item["user"]]).values_list("pk", flat=True))
+    users = [item for item in users if item["user"] is None or item["user"] in known]
     now = timezone.now()
     try:
         with transaction.atomic():
             applied = apply_usage(attempt, now, data["seq"], data["requests"],
-                                  data["busy_seconds"], data["load_seconds"])
+                                  data["busy_seconds"], data["load_seconds"], users)
             stopped = applied and enforce_quota(attempt, now)
     except IntegrityError:
         return JsonResponse({"ok": True, "duplicate": True})

@@ -9,6 +9,9 @@
             {% if session.usage.requests or session.hours %}
                 <small>Запросов в сессии: {{ session.usage.requests|unlocalize }} · списано GPU-часов: {{ session.hours|floatformat:2 }}</small>
             {% endif %}
+            {% if session.mine %}
+                <small>Ваших запросов: {{ session.mine.requests|unlocalize }} · списано вам: {{ session.mine.hours|floatformat:2 }}</small>
+            {% endif %}
             {% if user.pk == session.job.owner_id or user.is_superuser %}
                 <a href="{% url 'cabinet:task-detail' session.job.pk %}">Задача «{{ session.job.name }}»</a>
             {% endif %}
@@ -28,8 +31,25 @@
             {% if can_start %}
                 <button class="hero-button hero-button-primary" type="button" data-show-start>Начать сессию</button>
             {% else %}
-                <small>Запуск сессии пока доступен администраторам и владельцу модели.</small>
+                <small>Для запуска сессии нужны GPU-часы в квоте.</small>
             {% endif %}
         </form>
+    {% endif %}
+    {% if models %}
+        <div class="cabinet-section task-quota">
+            <h3>Квота GPU-часов</h3>
+            <p>Модель и задачи тратят одну квоту месяца. Запросы и загрузка модели списываются полностью, по факту, без резерва.</p>
+            <div class="quota-bar" aria-hidden="true">
+                <span class="quota-available" style="flex-grow: {{ quota.available|unlocalize }}"></span>
+                <span style="flex-grow: {{ quota.used_bar|unlocalize }}"></span>
+            </div>
+            <dl class="node-summary">
+                <div class="quota-available"><dt>Доступно</dt><dd>{{ quota.available_hours|floatformat:2 }}</dd></div>
+                <div><dt>Потрачено</dt><dd>{{ quota.used_hours|floatformat:2 }}</dd></div>
+                <div><dt>Лимит</dt><dd>{{ quota.limit_hours|floatformat:2 }}</dd></div>
+                <div><dt>Обновляется</dt><dd>{{ quota.renews|date:"d.m.Y" }}</dd></div>
+            </dl>
+            <small>За модель списано {{ quota.model_hours|floatformat:2 }}{% if quota.reserved %} · задачами зарезервировано {{ quota.reserved_hours|floatformat:2 }}{% endif %}</small>
+        </div>
     {% endif %}
 </section>

@@ -4,7 +4,7 @@
     {% if section == "virtual-machines" %}
         <script src="{% static 'cabinet/virtual_machine_live.js' %}?v=3" defer></script>
     {% elif section == "chat" %}
-        <script src="{% static 'cabinet/chat.js' %}" defer></script>
+        <script src="{% static 'cabinet/chat.js' %}?v=2" defer></script>
     {% endif %}
 {% endblock %}
 {% block title %}{{ current_section.title }}{% endblock %}
@@ -25,11 +25,12 @@
             <div data-model-live="{% url 'cabinet:chat-live' %}">
                 {% include "cabinet/chat_panel.html" %}
             </div>
+            {% include "cabinet/chat_access_panel.html" %}
             {% if can_start and not session %}
                 <dialog class="machine-dialog" aria-labelledby="chat-start-title" data-start-dialog>
                     <h2 id="chat-start-title">Начать сессию</h2>
                     <p>Модель «<strong data-start-model></strong>» загрузится в память видеокарт. Запуск обычно занимает 2–3 минуты и может занять до 5 минут. Если видеокарты заняты другой задачей, сессия встанет в очередь.</p>
-                    <p>Без запросов модель засыпает через <span data-start-idle></span> минут.</p>
+                    <p>Загрузка модели спишется с твоей квоты GPU-часов. Без запросов модель засыпает через <span data-start-idle></span> минут.</p>
                     <form class="machine-dialog-actions" method="post" action="{% url 'cabinet:chat-start' %}">
                         {% csrf_token %}
                         <input type="hidden" name="model" value="">

@@ -14,11 +14,32 @@ if (dialog) {
     });
 }
 
+const keyDialog = document.querySelector("[data-key-dialog]");
+if (keyDialog) {
+    keyDialog.querySelector("[data-key-cancel]").addEventListener("click", () => keyDialog.close());
+    document.querySelector("[data-show-key]").addEventListener("click", () => keyDialog.showModal());
+}
+
+// The key is shown once and the config is long: both are copied rather than retyped.
+for (const button of document.querySelectorAll("[data-copy]")) {
+    button.addEventListener("click", async () => {
+        const source = button.dataset.copy === "key" ? document.querySelector("[data-new-key]") : document.querySelector("[data-opencode]");
+        const label = button.textContent;
+        try {
+            await navigator.clipboard.writeText(source.textContent.trim());
+            button.textContent = "Скопировано";
+            window.setTimeout(() => { button.textContent = label; }, 2000);
+        } catch {
+            button.textContent = "Не удалось скопировать: выдели текст и скопируй вручную";
+        }
+    });
+}
+
 if (panel) {
     let alert = Date.now();
     const refreshPanel = async () => {
         // An open dialog keeps its form; a focused control is not replaced under the user.
-        if (document.visibilityState !== "hidden" && !(dialog && dialog.open) &&
+        if (document.visibilityState !== "hidden" && !(dialog && dialog.open) && !(keyDialog && keyDialog.open) &&
                 !panel.contains(document.activeElement)) {
             try {
                 const response = await fetch(panel.dataset.modelLive, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout?.(8000) });
