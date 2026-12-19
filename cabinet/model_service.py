@@ -199,7 +199,8 @@ def bill_window(attempt, now, busy_seconds=0, load_seconds=0):
     window = max(0, int((now - window_start).total_seconds()))
     idle = max(0, window - busy_seconds - load_seconds)
     cards = len(attempt.gpu_ids) or attempt.job.gpu_count
-    charge, _ = TaskCharge.objects.get_or_create(attempt=attempt, period=month_start(now))
+    charge, _ = TaskCharge.objects.get_or_create(
+        attempt=attempt, period=month_start(now), owner_id=attempt.job.owner_id)
     TaskCharge.objects.filter(pk=charge.pk).update(
         used_seconds=F("used_seconds") + cards * (busy_seconds + load_seconds + idle // IDLE_DIVISOR))
 

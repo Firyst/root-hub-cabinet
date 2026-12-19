@@ -269,7 +269,8 @@ class UsageApiTests(Fixture):
         self.assertEqual(job.billing, TaskJob.Billing.USAGE)
         self.assertEqual(TaskCharge.objects.count(), 0)
         self.assertTrue(can_reserve(job, timezone.now(), timezone.now() + timedelta(hours=24)))
-        TaskCharge.objects.create(attempt=running(job), period=month_start(timezone.now()), used_seconds=3600)
+        TaskCharge.objects.create(
+            attempt=running(job), owner=self.owner, period=month_start(timezone.now()), used_seconds=3600)
         self.assertFalse(can_reserve(job, timezone.now(), timezone.now() + timedelta(hours=24)))
 
 
