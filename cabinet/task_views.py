@@ -7,6 +7,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Sum
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -105,6 +106,16 @@ def get_task(owner, pk):
 def task_detail(owner, pk):
     job = get_task(owner, pk)
     attempts = list(job.attempts.all())
+    for item in attempts:
+        totals = item.usage_reports.aggregate(
+            requests=Sum("requests", default=0), busy_seconds=Sum("busy_seconds", default=0),
+            load_seconds=Sum("load_seconds", default=0),
+        )
+        item.usage = totals if totals["requests"] or totals["busy_seconds"] or totals["load_seconds"] else None
+        item.billed = item.charges.aggregate(
+            used=Sum("used_seconds", default=0), reserved=Sum("reserved_seconds", default=0),
+        )
+        item.billed["hours"] = item.billed["used"] / 3600
     return {
         "job": job, "attempt": attempts[0] if attempts else None, "attempts": attempts,
         "snapshot": (attempts[0].snapshots.filter(owner=owner).exclude(state="archived").order_by("-created_at").first()

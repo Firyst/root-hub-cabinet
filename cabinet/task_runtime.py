@@ -191,7 +191,7 @@ def observe_attempt(engine, attempt, now, rebooted=False):
     container = engine.inspect(attempt)
     status = container["State"]["Status"] if container else None
     if rebooted and status in (None, "created", "configured", "stopped", "exited", "dead"):
-        if attempt.stop_reason in (Stop.CANCEL, Stop.TIMEOUT):
+        if attempt.stop_reason in (Stop.CANCEL, Stop.TIMEOUT, Stop.QUOTA):
             return stopped_result(attempt)
         if attempt.job.resumable and not attempt.job.ssh_login:
             return State.QUEUED, "Compute перезагружен. Задача возвращена в очередь.", None
@@ -265,6 +265,8 @@ def stopped_result(attempt, code=None, captured=False):
         return State.INTERRUPTED, "Вытеснение без подтверждённого чекпоинта.", code
     if attempt.stop_reason == Stop.CANCEL:
         return State.CANCELLED, "Отменена пользователем.", code
+    if attempt.stop_reason == Stop.QUOTA:
+        return State.INTERRUPTED, "Исчерпаны GPU-часы месяца.", code
     return State.INTERRUPTED, "Истекло максимальное время работы.", code
 
 

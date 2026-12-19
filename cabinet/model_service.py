@@ -10,8 +10,8 @@ from uuid import UUID
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import transaction
-from django.db.models import Q
+from django.db import IntegrityError, transaction
+from django.db.models import F, Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
@@ -20,13 +20,14 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from . import task_connections
-from .task_models import TaskEnvironment, TaskJob
-from .task_scheduler import Priority, State, is_local_image, lock_node
+from .task_models import ModelUsage, TaskAttempt, TaskCharge, TaskEnvironment, TaskJob
+from .task_scheduler import Priority, State, is_local_image, lock_node, month_start, quota_status, request_stop
 from .task_volumes import save_job_with_volumes, visible_volumes
 
 ACTIVE = (State.QUEUED, State.RUNNING, State.STOPPING)
 JOB_PREFIX = "Сервер модели "
 RETRY_SECONDS = 60  # a task that failed to start is not queued again at once
+IDLE_DIVISOR = 10  # GPU time the model holds the cards without a request bills at one tenth
 RANGES = {
     "port": (1, 65535), "gpu_count": (0, 2), "vcpus": (1, 32767), "ram_mib": (128, 2**31 - 1),
     "max_minutes": (1, 1440), "idle_seconds": (60, 86400),
@@ -150,7 +151,7 @@ def queue(name, item, now):
             owner=owner, environment=environment, image_id=environment.image_id, name=job_name(name),
             argv=[*item["argv"], "--idle", str(item["idle_seconds"])], gpu_count=item["gpu_count"],
             vcpus=item["vcpus"], ram_mib=item["ram_mib"], max_minutes=item["max_minutes"],
-            priority=Priority.URGENT,
+            priority=Priority.URGENT, billing=TaskJob.Billing.USAGE,
         )
         try:
             # The ranges are checked by problem(); the database constraints stand behind them.
@@ -178,6 +179,56 @@ def loaded(attempt):
     return marks[-1].startswith("STRATA_READY ") or "quiet=None" not in marks[-1]
 
 
+def usage_totals(attempt):
+    """What the gateway has reported about one attempt: requests, busy and load seconds."""
+    return attempt.usage_reports.aggregate(
+        requests=Sum("requests", default=0), busy_seconds=Sum("busy_seconds", default=0),
+        load_seconds=Sum("load_seconds", default=0),
+    )
+
+
+def bill_window(attempt, now, busy_seconds=0, load_seconds=0):
+    """Bill the time since the previous report: busy and load in full, the rest at one tenth.
+
+    The gateway reports while it forwards, so a window is short; the last window of an attempt is
+    closed by finish_attempt and covers the whole idle tail. Cards count every kind of time, so
+    two cards spend the quota twice as fast.
+    """
+    last = attempt.usage_reports.order_by("-created_at").first()
+    window_start = last.created_at if last else attempt.started_at
+    window = max(0, int((now - window_start).total_seconds()))
+    idle = max(0, window - busy_seconds - load_seconds)
+    cards = len(attempt.gpu_ids) or attempt.job.gpu_count
+    charge, _ = TaskCharge.objects.get_or_create(attempt=attempt, period=month_start(now))
+    TaskCharge.objects.filter(pk=charge.pk).update(
+        used_seconds=F("used_seconds") + cards * (busy_seconds + load_seconds + idle // IDLE_DIVISOR))
+
+
+def apply_usage(attempt, now, seq, requests, busy_seconds, load_seconds):
+    """One usage report of the gateway. False when a report of the same or an older seq was resent."""
+    last = attempt.usage_reports.order_by("-seq").first()
+    if last is not None and seq <= last.seq:
+        return False
+    bill_window(attempt, now, busy_seconds, load_seconds)
+    ModelUsage.objects.create(attempt=attempt, seq=seq, requests=requests,
+                              busy_seconds=busy_seconds, load_seconds=load_seconds)
+    return True
+
+
+def close_usage_window(attempt, now):
+    """What finish_attempt calls for a usage-billed attempt: the idle tail bills at one tenth."""
+    bill_window(attempt, now)
+
+
+def enforce_quota(attempt, now):
+    """Stop the standing task once its owner has spent the monthly GPU hours."""
+    totals = quota_status(attempt.job.owner_id, now)
+    if totals["used"] + totals["reserved"] >= totals["limit"]:
+        request_stop(attempt, TaskAttempt.Stop.QUOTA, now)
+        return True
+    return False
+
+
 def session():
     """The session of the chat page: the active task of any model and how far the model is."""
     job = standing()
@@ -185,20 +236,24 @@ def session():
         return None
     name = job.name.removeprefix(JOB_PREFIX)
     item = settings.MODEL_SERVICES.get(name) if isinstance(settings.MODEL_SERVICES.get(name), dict) else {}
+    attempt = job.attempts.filter(finished_at__isnull=True).first()
     if job.state == State.QUEUED:
         phase = "queued"
     elif job.state == State.STOPPING:
         phase = "stopping"
     else:
-        phase = {True: "ready", False: "loading", None: "running"}[loaded(job.attempts.filter(finished_at__isnull=True).first())]
+        phase = {True: "ready", False: "loading", None: "running"}[loaded(attempt)]
     label, detail = PHASES[phase]
     idle = item.get("idle_seconds", 0)
     if phase == "queued" and job.wait_reason:
         detail = job.wait_reason
     elif phase == "ready" and idle:
         detail = f"Без запросов модель засыпает через {idle // 60} минут."
+    usage = usage_totals(attempt) if attempt else None
+    billed = attempt.charges.aggregate(used=Sum("used_seconds", default=0))["used"] if attempt else 0
     return {
         "job": job, "title": item.get("title") or name, "phase": phase, "label": label, "detail": detail,
+        "usage": usage, "hours": billed / 3600,
     }
 
 
@@ -230,3 +285,46 @@ def wake_api(request):
         return JsonResponse(wake(name))
     except ServiceError as error:
         return JsonResponse({"error": str(error)}, status=503)
+
+
+@csrf_exempt
+@never_cache
+@require_POST
+def usage_api(request):
+    """host/v1/model/usage/: the model gateway reports what a standing task's server worked on."""
+    digest = settings.MODEL_WAKE_DIGEST
+    if not digest:
+        return HttpResponse(status=404)
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme != "Bearer" or len(token) < 32 or not constant_time_compare(
+            hashlib.sha256(token.encode()).hexdigest(), digest):
+        return HttpResponse(status=401)
+    try:
+        if request.content_type != "application/json" or len(request.body) > 4096:
+            raise ValueError
+        data = json.loads(request.body or b"{}")
+        keys = {"attempt", "seq", "requests", "busy_seconds", "load_seconds"}
+        if not isinstance(data, dict) or data.keys() - keys or keys - data.keys():
+            raise ValueError
+        if type(data["seq"]) is not int or not 1 <= data["seq"] <= 1_000_000:
+            raise ValueError
+        for key in ("requests", "busy_seconds", "load_seconds"):
+            if type(data[key]) is not int or not 0 <= data[key] <= 86_400:
+                raise ValueError
+        attempt_id = UUID(str(data["attempt"]))
+    except (ValueError, TypeError, AttributeError, RecursionError):
+        return JsonResponse({"error": "invalid_payload"}, status=400)
+    attempt = TaskAttempt.objects.select_related("job").filter(
+        pk=attempt_id, finished_at__isnull=True, job__billing=TaskJob.Billing.USAGE,
+    ).first()
+    if attempt is None:
+        return JsonResponse({"error": "attempt_finished"}, status=410)
+    now = timezone.now()
+    try:
+        with transaction.atomic():
+            applied = apply_usage(attempt, now, data["seq"], data["requests"],
+                                  data["busy_seconds"], data["load_seconds"])
+            stopped = applied and enforce_quota(attempt, now)
+    except IntegrityError:
+        return JsonResponse({"ok": True, "duplicate": True})
+    return JsonResponse({"ok": True, "duplicate": not applied, "stopped": bool(stopped)})

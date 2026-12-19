@@ -14,8 +14,8 @@ from django.utils import timezone
 
 from compute import runtime
 from . import model_service
-from .task_models import TaskAttempt, TaskConnection, TaskEnvironment, TaskJob, TaskVolume
-from .task_scheduler import State
+from .task_models import ModelUsage, TaskAttempt, TaskCharge, TaskConnection, TaskEnvironment, TaskJob, TaskQuota, TaskVolume
+from .task_scheduler import State, can_reserve, finish_attempt, month_start
 from .test_routes import AUTH, TOKEN
 
 NAME = "qwen3.8-flash-next"
@@ -165,6 +165,115 @@ class WakeApiTests(Fixture):
 
 
 @override_settings(**CONFIG)
+class UsageApiTests(Fixture):
+    """What the gateway reports about an attempt, and how the cabinet bills it."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse("cabinet:model-usage")
+        self.wake_url = reverse("cabinet:model-wake")
+        TaskQuota.objects.create(owner=self.owner, monthly_gpu_hours=100)
+
+    def session(self, held=600):
+        """The standing task with an attempt that has held two cards for the given time."""
+        job = TaskJob.objects.get(pk=self.client.post(self.wake_url, {}, content_type="application/json", **AUTH).json()["job"])
+        attempt = running(job)
+        now = timezone.now()
+        TaskAttempt.objects.filter(pk=attempt.pk).update(started_at=now - timedelta(seconds=held), gpu_ids=[0, 1])
+        attempt.refresh_from_db()  # the attempt of the gateway is read from the database, as here
+        return attempt, now
+
+    def report(self, attempt, now, **fields):
+        data = {"attempt": str(attempt.pk), "seq": 1, "requests": 0, "busy_seconds": 0, "load_seconds": 0}
+        data |= fields
+        with patch.object(model_service.timezone, "now", return_value=now):
+            return self.client.post(self.url, data, content_type="application/json", **AUTH)
+
+    def test_disabled_without_the_token_digest(self):
+        with self.settings(MODEL_WAKE_DIGEST=""):
+            self.assertEqual(self.client.post(self.url, {}, content_type="application/json", **AUTH).status_code, 404)
+        self.assertEqual(self.client.post(self.url, {}, content_type="application/json").status_code, 401)
+        self.assertFalse(ModelUsage.objects.exists())
+
+    def test_wrong_payload_is_refused(self):
+        attempt, now = self.session()
+        cases = (
+            {"attempt": str(attempt.pk)},
+            {"attempt": str(attempt.pk), "seq": 0, "requests": 0, "busy_seconds": 0, "load_seconds": 0},
+            {"attempt": str(attempt.pk), "seq": 1, "requests": -1, "busy_seconds": 0, "load_seconds": 0},
+            {"attempt": str(attempt.pk), "seq": 1, "requests": 0, "busy_seconds": 86401, "load_seconds": 0},
+            {"attempt": "not-a-uuid", "seq": 1, "requests": 0, "busy_seconds": 0, "load_seconds": 0},
+            {"attempt": str(attempt.pk), "seq": 1, "requests": 0, "busy_seconds": 0, "load_seconds": 0, "extra": 1},
+        )
+        for data in cases:
+            with self.subTest(data=data):
+                self.assertEqual(self.client.post(self.url, data, content_type="application/json", **AUTH).status_code, 400)
+        self.assertEqual(self.client.post(self.url, cases[0], content_type="text/plain", **AUTH).status_code, 400)
+        self.assertFalse(ModelUsage.objects.exists())
+
+    def test_a_report_bills_busy_and_load_in_full_and_the_rest_at_a_tenth(self):
+        attempt, now = self.session()
+        response = self.report(attempt, now, seq=1, requests=5, busy_seconds=100, load_seconds=20)
+        self.assertEqual(response.json(), {"ok": True, "duplicate": False, "stopped": False})
+        charge = attempt.charges.get()
+        self.assertEqual((charge.period, charge.reserved_seconds), (model_service.month_start(now), 0))
+        self.assertEqual(charge.used_seconds, 2 * (100 + 20 + (600 - 120) // 10))
+        report = ModelUsage.objects.get()
+        self.assertEqual((report.seq, report.requests, report.busy_seconds, report.load_seconds), (1, 5, 100, 20))
+        self.report(attempt, now + timedelta(seconds=60), seq=2, requests=1, busy_seconds=30)
+        charge.refresh_from_db()
+        self.assertEqual(charge.used_seconds, 2 * (100 + 20 + 48 + 30 + 30 // 10))
+
+    def test_a_resent_report_bills_nobody(self):
+        attempt, now = self.session()
+        self.report(attempt, now, seq=2, requests=2, busy_seconds=40)
+        used = attempt.charges.get().used_seconds
+        response = self.report(attempt, now + timedelta(seconds=30), seq=2, requests=9, busy_seconds=99)
+        self.assertEqual(response.json(), {"ok": True, "duplicate": True, "stopped": False})
+        self.assertEqual(ModelUsage.objects.count(), 1)
+        self.assertEqual(attempt.charges.get().used_seconds, used)
+
+    def test_a_finished_or_wall_billed_attempt_is_refused(self):
+        attempt, now = self.session()
+        TaskAttempt.objects.filter(pk=attempt.pk).update(finished_at=now)
+        self.assertEqual(self.report(attempt, now).status_code, 410)
+        TaskAttempt.objects.filter(pk=attempt.pk).update(finished_at=None)
+        TaskJob.objects.filter(pk=attempt.job_id).update(billing=TaskJob.Billing.WALL)
+        self.assertEqual(self.report(attempt, now).status_code, 410)
+        self.assertFalse(ModelUsage.objects.exists())
+
+    def test_spent_quota_stops_the_session(self):
+        TaskQuota.objects.update(monthly_gpu_hours=1)
+        attempt, now = self.session(held=2000)
+        self.assertEqual(self.report(attempt, now, requests=1, busy_seconds=2000).json()["stopped"], True)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.stop_reason, TaskAttempt.Stop.QUOTA)
+        self.assertEqual(TaskJob.objects.get(pk=attempt.job_id).state, State.STOPPING)
+
+    def test_a_task_without_reports_bills_only_its_idle_time(self):
+        attempt, now = self.session(held=1200)
+        TaskJob.objects.filter(pk=attempt.job_id).update(state=State.RUNNING)
+        finish_attempt(attempt, now + timedelta(seconds=600), State.DONE, "Завершена.", 0)
+        self.assertEqual(attempt.charges.get().used_seconds, 2 * (1800 // 10))
+
+    def test_the_idle_tail_after_the_last_report_bills_at_a_tenth(self):
+        attempt, now = self.session()
+        self.report(attempt, now, requests=1, busy_seconds=60)
+        TaskJob.objects.filter(pk=attempt.job_id).update(state=State.RUNNING)
+        finish_attempt(attempt, now + timedelta(seconds=600), State.DONE, "Завершена.", 0)
+        self.assertEqual(attempt.charges.get().used_seconds, 2 * (60 + 540 // 10 + 600 // 10))
+
+    def test_a_usage_task_needs_no_reservation_to_start(self):
+        TaskQuota.objects.update(monthly_gpu_hours=1)
+        job = TaskJob.objects.get(pk=self.client.post(self.wake_url, {}, content_type="application/json", **AUTH).json()["job"])
+        self.assertEqual(job.billing, TaskJob.Billing.USAGE)
+        self.assertEqual(TaskCharge.objects.count(), 0)
+        self.assertTrue(can_reserve(job, timezone.now(), timezone.now() + timedelta(hours=24)))
+        TaskCharge.objects.create(attempt=running(job), period=month_start(timezone.now()), used_seconds=3600)
+        self.assertFalse(can_reserve(job, timezone.now(), timezone.now() + timedelta(hours=24)))
+
+
+@override_settings(**CONFIG)
 class ChatPageTests(Fixture):
     def setUp(self):
         super().setUp()
@@ -216,6 +325,21 @@ class ChatPageTests(Fixture):
         self.assertContains(self.client.get(self.live), "Запущена")
         TaskJob.objects.filter(pk=job.pk).update(state=State.STOPPING)
         self.assertContains(self.client.get(self.live), "Останавливается")
+
+    def test_the_panel_shows_what_the_session_worked_on(self):
+        self.client.force_login(self.admin)
+        TaskQuota.objects.create(owner=self.owner, monthly_gpu_hours=10)
+        self.start_session(self.admin)
+        attempt = running(TaskJob.objects.get(), "STRATA_READY seconds=123\n")
+        TaskAttempt.objects.filter(pk=attempt.pk).update(
+            started_at=timezone.now() - timedelta(seconds=600), gpu_ids=[0, 1],
+        )
+        self.client.post(reverse("cabinet:model-usage"), {
+            "attempt": str(attempt.pk), "seq": 1, "requests": 4, "busy_seconds": 120, "load_seconds": 30,
+        }, content_type="application/json", **AUTH)
+        page = self.client.get(self.live)
+        self.assertContains(page, "Запросов в сессии: 4")
+        self.assertContains(page, "списано GPU-часов: 0,11")
 
     def test_only_admin_and_owner_can_start(self):
         self.assertEqual(self.start_session(self.other).status_code, 403)

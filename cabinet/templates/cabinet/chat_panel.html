@@ -6,6 +6,9 @@
             <strong>{{ session.title }}</strong>
             <span class="machine-status{% if session.phase == 'ready' %} machine-status-running{% elif session.phase == 'queued' or session.phase == 'loading' %} machine-status-paused{% endif %}">{{ session.label }}</span>
             <small>{{ session.detail }}</small>
+            {% if session.usage.requests or session.hours %}
+                <small>Запросов в сессии: {{ session.usage.requests|unlocalize }} · списано GPU-часов: {{ session.hours|floatformat:2 }}</small>
+            {% endif %}
             {% if user.pk == session.job.owner_id or user.is_superuser %}
                 <a href="{% url 'cabinet:task-detail' session.job.pk %}">Задача «{{ session.job.name }}»</a>
             {% endif %}

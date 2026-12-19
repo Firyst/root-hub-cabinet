@@ -16,6 +16,7 @@
         <div><dt>Окружение</dt><dd>{{ job.environment.name }}</dd></div>
         {% if job.assets.0.ext %}<div><dt>Скрипт</dt><dd>{{ job.assets.0.name }}</dd></div>{% endif %}
         <div><dt>Ресурсы</dt><dd>{{ job.gpu_count }} GPU · {{ job.vcpus }} vCPU · {{ job.ram_mib }} МиБ</dd></div>
+        {% if job.billing == "usage" %}<div><dt>Учёт GPU-часов</dt><dd>по работе с запросами</dd></div>{% endif %}
     </dl>
     {% if job.connections.all %}
         <h3>Подключения</h3>
@@ -85,6 +86,10 @@
             <details class="task-attempt" data-task-attempt="{{ item.pk }}"{% if forloop.first %} open{% endif %}>
                 <summary>{{ item.started_at|date:"d.m.Y, H:i:s" }} · {% if item.finished_at %}{{ item.outcome }}{% else %}Выполняется{% endif %}</summary>
                 {% if item.gpu_ids %}<p>Карты {{ item.gpu_ids|join:", " }}</p>{% endif %}
+                {% if item.usage %}
+                    <p>Запросов {{ item.usage.requests|unlocalize }} · работа с запросами {{ item.usage.busy_seconds|unlocalize }} с · загрузка модели {{ item.usage.load_seconds|unlocalize }} с</p>
+                {% endif %}
+                {% if job.billing == "usage" %}<p>Списано GPU-часов: {{ item.billed.hours|floatformat:2 }}</p>{% endif %}
                 {% if item.host_port %}<p>Тестовый проброс {{ item.host_port|unlocalize }}/{{ job.protocol }} → {{ job.container_port|unlocalize }}</p>{% endif %}
                 {% if item.finished_at %}<p>Завершена {{ item.finished_at|date:"d.m.Y, H:i:s" }} · Код выхода {{ item.exit_code }}</p>{% endif %}
                 <pre class="task-log">{{ item.log }}</pre>

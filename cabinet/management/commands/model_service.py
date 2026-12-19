@@ -43,6 +43,8 @@ class Command(BaseCommand):
                 self.stdout.write(f"{name}: {item['title']}, засыпает через {item['idle_seconds'] // 60} мин")
         current = session()
         if current:
-            self.stdout.write(f"Сессия: {current['title']} — {current['label']}. {current['detail']}")
+            usage = current["usage"] or {}
+            spent = f" Запросов {usage.get('requests', 0)}, списано {current['hours']:.2f} GPU-часа." if usage else ""
+            self.stdout.write(f"Сессия: {current['title']} — {current['label']}. {current['detail']}{spent}")
         else:
             self.stdout.write("Сессия: модели спят.")

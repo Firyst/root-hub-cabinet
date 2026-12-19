@@ -66,6 +66,10 @@ def can_reserve(job, start, deadline):
     if not job.gpu_count:
         return True
     limit = monthly_limit(job.owner_id)
+    if job.billing == TaskJob.Billing.USAGE:
+        # A usage-billed task reserves nothing upfront: the gateway reports its work as it goes.
+        totals = quota_totals(job.owner_id, month_start(start))
+        return totals["used"] + totals["reserved"] < limit
     for period, seconds in monthly_seconds(start, deadline, job.gpu_count):
         totals = quota_totals(job.owner_id, period)
         if totals["used"] + totals["reserved"] + seconds > limit:
@@ -103,10 +107,11 @@ def start_attempt(job, worker_id, now, deadline, devices, port, runtime, boot_id
         if port is not None:
             record_log(attempt, f"Тестовый проброс {port}/{job.protocol} → {job.container_port}.")
     attempt.save(force_insert=True)
-    TaskCharge.objects.bulk_create([
-        TaskCharge(attempt=attempt, period=period, reserved_seconds=seconds)
-        for period, seconds in monthly_seconds(now, deadline, len(devices))
-    ])
+    if job.billing == TaskJob.Billing.WALL:
+        TaskCharge.objects.bulk_create([
+            TaskCharge(attempt=attempt, period=period, reserved_seconds=seconds)
+            for period, seconds in monthly_seconds(now, deadline, len(devices))
+        ])
     job.state = State.RUNNING
     job.wait_reason = ""
     job.outcome = ""
@@ -127,8 +132,12 @@ def finish_attempt(attempt, now, state, reason, exit_code):
     record_log(attempt, reason)
     attempt.save(update_fields=("finished_at", "exit_code", "outcome", "log", "mock_step"))
     attempt.charges.update(reserved_seconds=0)
-    for period, seconds in monthly_seconds(attempt.started_at, now, len(attempt.gpu_ids)):
-        TaskCharge.objects.update_or_create(attempt=attempt, period=period, defaults={"used_seconds": seconds})
+    if job.billing == TaskJob.Billing.USAGE:
+        from .model_service import close_usage_window
+        close_usage_window(attempt, now)  # the time since the last gateway report bills as idle
+    else:
+        for period, seconds in monthly_seconds(attempt.started_at, now, len(attempt.gpu_ids)):
+            TaskCharge.objects.update_or_create(attempt=attempt, period=period, defaults={"used_seconds": seconds})
     job.state = state
     job.outcome = reason
     job.finished_at = None if state == State.QUEUED else now

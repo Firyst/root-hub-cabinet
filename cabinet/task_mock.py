@@ -93,6 +93,8 @@ def stop_mock(attempt, now, config):
             finish_attempt(attempt, now, State.INTERRUPTED, "Остановлена без готового чекпоинта.", 137)
     elif attempt.stop_reason == Stop.CANCEL:
         finish_attempt(attempt, now, State.CANCELLED, "Отменена пользователем.", 143)
+    elif attempt.stop_reason == Stop.QUOTA:
+        finish_attempt(attempt, now, State.INTERRUPTED, "Исчерпаны GPU-часы месяца.", 124)
     else:
         finish_attempt(attempt, now, State.INTERRUPTED, "Истекло максимальное время работы.", 124)
 
