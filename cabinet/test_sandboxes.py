@@ -233,8 +233,11 @@ class SnapshotTests(TestCase):
             runtime.create(req, "regular")
             flags = run.call_args.args
             self.assertIn("--read-only", flags)
-            self.assertIn("--userns=keep-id", flags)
-            self.assertNotIn("--user=0:0", flags)
+            self.assertIn("--userns=host", flags)
+            self.assertIn("--user=0:0", flags)
+            self.assertIn("--cap-drop=ALL", flags)
+            self.assertNotIn("--cap-add=SETUID,SETGID,CHOWN,DAC_OVERRIDE,FOWNER", flags)
+            self.assertIn("--security-opt=no-new-privileges", flags)
             runtime.create(req | dict(sandbox=["owner", KEY], ports=[[41011, 2222]]), "box")
             flags = run.call_args.args
             self.assertNotIn("--read-only", flags)

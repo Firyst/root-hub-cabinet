@@ -65,6 +65,12 @@ class ComputeTests(TestCase):
             self.assertIn("RH_ATTEMPT=2", args)
             self.assertEqual(args[args.index("--timeout")+1], "255")
             self.assertIn("--network=pasta:-4,--no-map-gw", args)
+            self.assertIn("--userns=host", args)
+            self.assertIn("--user=0:0", args)
+            self.assertIn("--read-only", args)
+            self.assertIn("--cap-drop=ALL", args)
+            self.assertIn("--security-opt=no-new-privileges", args)
+            self.assertNotIn("--userns=keep-id", args)
             self.assertEqual(args[-2:], ("a"*64, "--privileged"))
 
     def test_a_task_may_take_the_whole_machine_for_the_cabinets_longest_time(self):

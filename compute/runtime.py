@@ -224,7 +224,8 @@ def create(req, name):
     argv = req["argv"]
     check(isinstance(argv, list) and all(isinstance(x, str) and "\0" not in x for x in argv))
     args = ["create", "--name", name, "--label", LABEL + "=" + req["id"],
-            "--pull=never", *network(req.get("ports")), "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "--pull=never", *network(req.get("ports")), "--userns=host",
+            "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--image-volume=ignore", "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
             "--timeout", str(req["seconds"] + 195), "--log-driver=k8s-file", "--log-opt=max-size=256k"]
     if "job_id" in req:
@@ -240,7 +241,9 @@ def create(req, name):
             return dict(returncode=1, stdout="", stderr="Проверь базовый образ и параметры SSH песочницы.")
         argv = req["sandbox"]
     else:
-        args.extend(["--read-only", "--userns=keep-id", "--user", f"{os.getuid()}:{os.getgid()}"])
+        # The default rootless mapping maps container UID 0 to rh-worker. Reuse
+        # the image layers as-is, avoiding a recursive UID shift of large images.
+        args.extend(["--read-only", "--user=0:0"])
     cards = req.get("cards", [])
     if cards:
         check(isinstance(cards, list) and len(set(cards)) == len(cards) <= 2)
