@@ -1,6 +1,18 @@
 <section class="task-stack" aria-labelledby="chat-access-title">
     <h2 id="chat-access-title">Доступ по API</h2>
     <div class="cabinet-section task-stack">
+        <h3>Пробуждение модели</h3>
+        <form method="post" class="management-form management-form--stacked" action="{% url 'cabinet:chat-auto-start' %}">
+            {% csrf_token %}
+            <div class="form-field">
+                <input type="checkbox" id="chat-auto-start" name="model_auto_start"{% if model_auto_start %} checked{% endif %}>
+                <label for="chat-auto-start">Разрешить автозапуск сессии по запросу</label>
+            </div>
+            <button class="hero-button hero-button-primary" type="submit">Сохранить</button>
+        </form>
+        <small>Если опция выключена, запрос к спящей модели получит ошибку. Ручной запуск остаётся доступен на этой странице.</small>
+    </div>
+    <div class="cabinet-section task-stack">
         <h3>Ключ API</h3>
         {% if new_key %}
             <p class="machine-action-message" role="status">Ключ создан. Скопируй его сейчас: повторно он не показывается.</p>

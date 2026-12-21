@@ -5,6 +5,9 @@ from django.utils import timezone
 
 class User(AbstractUser):
     ssh_public_key = models.CharField(max_length=4096, blank=True)
+    model_auto_start = models.BooleanField(
+        "разрешить автозапуск сессии по запросу", default=False,
+    )
 
 
 class Invitation(models.Model):

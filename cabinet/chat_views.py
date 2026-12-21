@@ -3,6 +3,7 @@ import json
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Sum
 from django.http import Http404, HttpResponse
@@ -73,8 +74,11 @@ def panel(user):
 
 
 def access(user):
-    """The rest of the page: the user's key and the instructions for a client."""
-    return {"model_key": getattr(user, "model_key", None), "opencode": opencode_config()}
+    """The rest of the page: the user's key, wake preference and client instructions."""
+    return {
+        "model_key": getattr(user, "model_key", None), "opencode": opencode_config(),
+        "model_auto_start": user.model_auto_start,
+    }
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -92,6 +96,15 @@ class ChatStartView(LoginRequiredMixin, View):
         else:
             messages.success(request, f"Сессия модели «{settings.MODEL_SERVICES[name]['title']}» поставлена в очередь. "
                                       "Загрузка занимает до 5 минут, состояние видно на этой странице.")
+        return redirect("cabinet:section", "chat")
+
+
+@method_decorator(never_cache, name="dispatch")
+class ChatAutoStartView(LoginRequiredMixin, View):
+    def post(self, request):
+        enabled = request.POST.get("model_auto_start") == "on"
+        get_user_model().objects.filter(pk=request.user.pk).update(model_auto_start=enabled)
+        messages.success(request, "Настройка автозапуска сохранена.")
         return redirect("cabinet:section", "chat")
 
 

@@ -116,10 +116,11 @@ def standing(name=None):
     return owned(name).filter(state__in=ACTIVE).select_related("owner").order_by("created_at").first()
 
 
-def wake(name, user=None, now=None):
+def wake(name, user=None, now=None, allow_autostart=True):
     """The state of a model's standing task. Without an active one, a new task is queued.
 
     user is who asks for the model: its load bills to them, and without GPU hours left they are refused.
+    allow_autostart is false for a gateway request when the user opted out; manual starts stay allowed.
     """
     now = now or timezone.now()
     item = entry(name)
@@ -127,7 +128,10 @@ def wake(name, user=None, now=None):
         quota = quota_status(user.pk, now)
         if not quota["available"]:
             raise ServiceError(f"Исчерпаны GPU-часы месяца, новая квота — {quota['renews']:%d.%m.%Y}.", status=402)
-    job = standing(name) or queue(name, item, now, user)
+    job = standing(name)
+    if job is None and not allow_autostart:
+        raise ServiceError("Автозапуск модели по запросу отключён. Начни сессию на странице «Чат-бот».")
+    job = job or queue(name, item, now, user)
     attempt = job.attempts.filter(finished_at__isnull=True).first()
     return {
         "model": name, "job": str(job.pk), "state": job.state,
@@ -333,7 +337,10 @@ def wake_api(request):
     asked = data.get("user")
     user = get_user_model().objects.filter(pk=asked, is_active=True).first() if asked else None
     try:
-        return JsonResponse(wake(name, user))
+        # A personal key carries the user's preference. A request with the server's own key
+        # has no user, so it cannot opt in to an automatic start.
+        allow_autostart = user is not None and user.model_auto_start
+        return JsonResponse(wake(name, user, allow_autostart=allow_autostart))
     except ServiceError as error:
         return JsonResponse({"error": str(error)}, status=error.status)
 

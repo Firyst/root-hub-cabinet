@@ -59,9 +59,18 @@ class WakeApiTests(Fixture):
     def setUp(self):
         super().setUp()
         self.url = reverse("cabinet:model-wake")
+        # Queue-logic tests use an opted-in personal key. Preference-specific tests
+        # below deliberately use users with the default disabled setting.
+        self.auto = get_user_model().objects.create_user("auto")
+        self.auto.model_auto_start = True
+        self.auto.save(update_fields=["model_auto_start"])
+        TaskQuota.objects.create(owner=self.auto, monthly_gpu_hours=100)
 
     def wake(self, data=None, **extra):
-        return self.client.post(self.url, data or {}, content_type="application/json", **(AUTH | extra))
+        data = data or {}
+        if "user" not in data:
+            data = {**data, "user": self.auto.pk}
+        return self.client.post(self.url, data, content_type="application/json", **(AUTH | extra))
 
     def test_disabled_without_the_token_digest(self):
         with self.settings(MODEL_WAKE_DIGEST=""):
@@ -104,6 +113,8 @@ class WakeApiTests(Fixture):
 
     def test_the_wake_remembers_who_asked_for_the_model(self):
         bob = get_user_model().objects.create_user("bob")
+        bob.model_auto_start = True
+        bob.save(update_fields=["model_auto_start"])
         TaskQuota.objects.create(owner=bob, monthly_gpu_hours=10)
         self.assertEqual(self.wake({"user": "7"}).status_code, 400)
         self.assertFalse(TaskJob.objects.exists())
@@ -112,19 +123,47 @@ class WakeApiTests(Fixture):
         self.wake()  # the standing task keeps who started it
         self.assertEqual(TaskJob.objects.get().woke_by, bob)
 
-    def test_a_user_who_is_gone_or_blocked_bills_the_owner(self):
+    def test_a_gone_user_cannot_autostart(self):
         bob = get_user_model().objects.create_user("bob", is_active=False)
-        job = TaskJob.objects.get(pk=self.wake({"user": bob.pk}).json()["job"])
-        self.assertEqual(job.woke_by, None)
+        response = self.wake({"user": bob.pk})
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(TaskJob.objects.exists())
 
     def test_a_user_without_gpu_hours_cannot_wake_the_model(self):
         bob = get_user_model().objects.create_user("bob")
+        bob.model_auto_start = True
+        bob.save(update_fields=["model_auto_start"])
         response = self.wake({"user": bob.pk})
         self.assertEqual(response.status_code, 402)
         self.assertTrue(response.json()["error"].startswith("Исчерпаны GPU-часы месяца, новая квота — "))
         self.assertFalse(TaskJob.objects.exists())
         TaskQuota.objects.create(owner=bob, monthly_gpu_hours=1)
         self.assertEqual(self.wake({"user": bob.pk}).status_code, 200)
+
+    def test_gateway_autostart_requires_opt_in(self):
+        # A request with the server's own key has no user preference.
+        response = self.client.post(self.url, {}, content_type="application/json", **AUTH)
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(TaskJob.objects.exists())
+
+        bob = get_user_model().objects.create_user("bob")
+        TaskQuota.objects.create(owner=bob, monthly_gpu_hours=10)
+        response = self.wake({"user": bob.pk})
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(TaskJob.objects.exists())
+
+        bob.model_auto_start = True
+        bob.save(update_fields=["model_auto_start"])
+        response = self.wake({"user": bob.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(TaskJob.objects.get().woke_by, bob)
+
+        # An already active session remains usable after the preference is turned off.
+        bob.model_auto_start = False
+        bob.save(update_fields=["model_auto_start"])
+        response = self.wake({"user": bob.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(TaskJob.objects.count(), 1)
 
     def test_running_task_reports_its_attempt_and_port(self):
         job = TaskJob.objects.get(pk=self.wake().json()["job"])
@@ -206,8 +245,9 @@ class UsageApiTests(Fixture):
 
     def session(self, held=600, user=None):
         """The standing task with an attempt that has held two cards for the given time."""
-        data = {"user": user.pk} if user else {}
-        job = TaskJob.objects.get(pk=self.client.post(self.wake_url, data, content_type="application/json", **AUTH).json()["job"])
+        # Usage tests focus on billing, so create the session through the manual path.
+        info = model_service.wake(NAME, user)
+        job = TaskJob.objects.get(pk=info["job"])
         attempt = running(job)
         now = timezone.now()
         TaskAttempt.objects.filter(pk=attempt.pk).update(started_at=now - timedelta(seconds=held), gpu_ids=[0, 1])
@@ -357,7 +397,8 @@ class UsageApiTests(Fixture):
 
     def test_a_usage_task_needs_no_reservation_to_start(self):
         TaskQuota.objects.update(monthly_gpu_hours=1)
-        job = TaskJob.objects.get(pk=self.client.post(self.wake_url, {}, content_type="application/json", **AUTH).json()["job"])
+        info = model_service.wake(NAME)
+        job = TaskJob.objects.get(pk=info["job"])
         self.assertEqual(job.billing, TaskJob.Billing.USAGE)
         self.assertEqual(TaskCharge.objects.count(), 0)
         self.assertTrue(can_reserve(job, timezone.now(), timezone.now() + timedelta(hours=24)))
@@ -395,8 +436,8 @@ class KeysApiTests(Fixture):
             {"digest": model_keys.digest(alice_key), "user": self.owner.pk, "name": "alice", "allowed": False},
             {"digest": model_keys.digest(bob_key), "user": self.bob.pk, "name": "bob", "allowed": True},
         ]})  # alice has no quota: her key is known, but the model refuses it
-        job = TaskJob.objects.get(pk=self.client.post(
-            reverse("cabinet:model-wake"), {}, content_type="application/json", **AUTH).json()["job"])
+        info = model_service.wake(NAME)
+        job = TaskJob.objects.get(pk=info["job"])
         TaskCharge.objects.create(attempt=running(job), owner=self.bob, period=month_start(timezone.now()), used_seconds=5 * 3600)
         rows = self.client.get(self.url, **AUTH).json()["keys"]  # bob spent his hours on a task
         self.assertEqual([row["allowed"] for row in rows], [False, False])
@@ -439,6 +480,7 @@ class ChatPageTests(Fixture):
         self.page = reverse("cabinet:section", args=["chat"])
         self.live = reverse("cabinet:chat-live")
         self.start = reverse("cabinet:chat-start")
+        self.auto_start = reverse("cabinet:chat-auto-start")
         self.key = reverse("cabinet:chat-key")
 
     def start_session(self, user, model=NAME):
@@ -453,6 +495,21 @@ class ChatPageTests(Fixture):
         self.assertContains(response, "data-start-dialog")
         self.assertContains(response, "до 5 минут")
         self.assertFalse(TaskJob.objects.exists())
+
+    def test_auto_start_preference_is_saved_for_the_current_user(self):
+        self.client.force_login(self.member)
+        page = self.client.get(self.page)
+        self.assertContains(page, "Разрешить автозапуск сессии по запросу")
+        self.assertContains(page, 'name="model_auto_start"')
+
+        response = self.client.post(self.auto_start, {"model_auto_start": "on"}, follow=True)
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.model_auto_start)
+        self.assertContains(response, "Настройка автозапуска сохранена.")
+
+        self.client.post(self.auto_start, {}, follow=True)
+        self.member.refresh_from_db()
+        self.assertFalse(self.member.model_auto_start)
 
     def test_active_session_replaces_the_form_and_shows_how_far_the_model_is(self):
         self.client.force_login(self.admin)

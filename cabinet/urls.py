@@ -2,7 +2,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from .inference_views import InferenceCancelView, InferenceLiveView, InferenceQueueView, InferenceResultView
-from .chat_views import ChatKeyView, ChatLiveView, ChatStartView
+from .chat_views import ChatAutoStartView, ChatKeyView, ChatLiveView, ChatStartView
 from .management_views import AcceptInvitationView, InviteCreateView, ManageAccountView, ManagementIndexView
 from .model_keys import keys_api
 from .model_service import usage_api, wake_api
@@ -33,6 +33,7 @@ urlpatterns = [
     path("host/v1/model/usage/", usage_api, name="model-usage"),
     path("host/v1/model/keys/", keys_api, name="model-keys"),
     path("chat/start/", ChatStartView.as_view(), name="chat-start"),
+    path("chat/auto-start/", ChatAutoStartView.as_view(), name="chat-auto-start"),
     path("chat/key/", ChatKeyView.as_view(), name="chat-key"),
     path("chat/live/", ChatLiveView.as_view(), name="chat-live"),
     path("virtual-machines/<int:pk>/domain/", routes.configure, name="vm-domain"),
