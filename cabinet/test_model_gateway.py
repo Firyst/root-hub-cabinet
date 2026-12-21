@@ -825,3 +825,58 @@ class CabinetClientTests(SimpleTestCase):
     def test_configuration_is_checked(self):
         self.assertFalse(gateway.Config({}).valid())  # no token and no key file
         self.assertTrue(self.config.valid())
+
+
+class MultiModelGatewayTests(SimpleTestCase):
+    async def test_model_selection_wake_and_separate_credentials(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "strata.key").write_text(KEY)
+            mistral_key = "m" * 64
+            (path / "mistral.key").write_text(mistral_key)
+            config = gateway.Config({
+                "LISTEN": "127.0.0.1", "PORT": "0", "ALLOW": "127.0.0.1",
+                "CREDENTIALS_DIRECTORY": directory, "STATE_DIRECTORY": directory,
+                "MODEL_WAKE_TOKEN": "t" * 32, "MODEL": "mistral-5-nano",
+                "MODELS": json.dumps({
+                    "mistral-5-nano": {"credential": "mistral.key", "aliases": ["Mistral-Full"]},
+                    "qwen3.8-flash-next": {"credential": "strata.key"},
+                }),
+            })
+            router = gateway.ModelRouter(config)
+            mistral, qwen = FakeModel(mistral_key), FakeModel()
+            await mistral.load()
+            await qwen.load()
+            for model in router.models.values():
+                model.keys = {DIGEST: (7, "alice", True)}
+                model.keys_at = time.monotonic()
+            server = await gateway.listen(config, router)
+            port = server.sockets[0].getsockname()[1]
+            wakes = []
+
+            def wake(item, user):
+                wakes.append((item.model, user))
+                model = mistral if item.model == "mistral-5-nano" else qwen
+                return {"state": "running", "attempt": item.model + "-attempt", "port": model.port}
+
+            try:
+                with patch.object(gateway, "cabinet", side_effect=wake):
+                    headers = {"Authorization": f"Bearer {PERSONAL}"}
+                    raw = f"GET /v1/models HTTP/1.1\r\nAuthorization: Bearer {PERSONAL}\r\n\r\n".encode()
+                    status, _, body = parsed(await ask(port, raw=raw))
+                    self.assertEqual(status, 200)
+                    self.assertEqual([item["id"] for item in json.loads(body)["data"]], ["mistral-5-nano", "qwen3.8-flash-next"])
+                    self.assertEqual(wakes, [])
+                    self.assertEqual(parsed(await ask(port, headers=headers))[0], 200)
+                    self.assertEqual(parsed(await ask(port, headers=headers, body=b'{"model":"qwen3.8-flash-next"}'))[0], 200)
+                    self.assertEqual(parsed(await ask(port, headers=headers, body=b'{"model":"Mistral-Full"}'))[0], 200)
+                    self.assertEqual(parsed(await ask(port, headers=headers, body=b'{"model":"unknown"}'))[0], 400)
+                    self.assertEqual(wakes, [("mistral-5-nano", 7), ("qwen3.8-flash-next", 7)])
+                    self.assertEqual(mistral.requests[-1][2]["authorization"], f"Bearer {mistral_key}")
+                    self.assertEqual(qwen.requests[-1][2]["authorization"], f"Bearer {KEY}")
+                    self.assertNotEqual(router.models["mistral-5-nano"].config.state_file, router.models["qwen3.8-flash-next"].config.state_file)
+            finally:
+                server.close()
+                await server.wait_closed()
+                await mistral.unload()
+                await qwen.unload()

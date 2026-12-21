@@ -19,7 +19,7 @@
     {% elif not models %}
         <p>Модели пока не настроены.</p>
     {% else %}
-        <form class="machine-create-form" data-model-form>
+        <form class="machine-create-form chat-model-form" data-model-form>
             <div class="form-field">
                 <label for="chat-model">Модель</label>
                 <select id="chat-model" name="model">
@@ -31,7 +31,7 @@
             {% if can_start %}
                 <button class="hero-button hero-button-primary" type="button" data-show-start>Начать сессию</button>
             {% else %}
-                <small>Для запуска сессии нужны GPU-часы в квоте.</small>
+                <small class="chat-model-quota-note">Для запуска сессии нужны GPU-часы в квоте.</small>
             {% endif %}
         </form>
     {% endif %}

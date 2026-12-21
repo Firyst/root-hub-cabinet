@@ -104,7 +104,7 @@ class SandboxForm(forms.ModelForm):
     def save(self):
         job = super().save(commit=False)
         free = task_connections.free_ports(sandbox_image=job.environment.image_id,
-                                           snapshot=str(job.environment_id) if job.environment.owner_id else None)
+                                           snapshot=str(job.environment_id) if job.environment.source_type == TaskEnvironment.Source.SNAPSHOT else None)
         with transaction.atomic():
             owner = get_user_model().objects.select_for_update().get(pk=self.owner.pk)
             if not owner.ssh_public_key or owner.ssh_public_key != self.owner.ssh_public_key or owner.username != self.owner.username:

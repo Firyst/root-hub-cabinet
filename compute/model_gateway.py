@@ -9,6 +9,7 @@ digests from the cabinet and swaps the key for the model server's own one. The s
 dynamic user: no Podman and no access to volumes.
 """
 import asyncio
+import copy
 import hashlib
 import hmac
 import json
@@ -80,13 +81,14 @@ class Config:
         self.keys_url = env.get("CABINET_URL", "https://root-hub.ru").rstrip("/") + KEYS_PATH
         self.token = env.get("MODEL_WAKE_TOKEN", "")
         self.model = env.get("MODEL", "")
+        self.models = json.loads(env.get("MODELS", "{}"))
         self.key_file = Path(env.get("CREDENTIALS_DIRECTORY", "/etc/root-hub")) / "strata.key"
         self.state_file = Path(env.get("STATE_DIRECTORY", "/var/lib/model-gateway")) / "usage.json"
 
     def valid(self):
         url = urlsplit(self.wake_url)
         return (url.scheme == "https" and bool(url.hostname) and not url.query and not url.fragment
-                and len(self.token) >= 32 and self.key_file.is_file())
+                and len(self.token) >= 32 and (self.models or self.key_file.is_file()))
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -605,6 +607,63 @@ class Model:
             await asyncio.sleep(POLL)
 
 
+class ModelRouter:
+    """One independent standing task, credential and usage ledger per model."""
+
+    def __init__(self, config):
+        if not isinstance(config.models, dict) or config.model not in config.models:
+            raise ValueError("MODELS must contain the default MODEL")
+        self.models = {}
+        self.aliases = {}
+        for name, entry in config.models.items():
+            if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", name):
+                raise ValueError("Invalid model name")
+            item = copy.copy(config)
+            item.model = name
+            item.key_file = config.key_file.parent / entry["credential"]
+            if name != "qwen3.8-flash-next":
+                item.state_file = config.state_file.with_name(f"usage-{name}.json")
+            key = item.key_file.read_text().strip()
+            if not key:
+                raise ValueError("Empty model credential")
+            self.models[name] = Model(item, key)
+            for alias in (name, *entry.get("aliases", [])):
+                normalized = alias.casefold()
+                if normalized in self.aliases:
+                    raise ValueError("Duplicate model alias")
+                self.aliases[normalized] = name
+        self.default = config.model
+
+    def select(self, headers, body):
+        requested = None
+        if body:
+            try:
+                payload = json.loads(body)
+            except (ValueError, RecursionError):
+                raise Malformed() from None
+            if isinstance(payload, dict):
+                requested = payload.get("model")
+        if requested is not None:
+            if not isinstance(requested, str) or requested.casefold() not in self.aliases:
+                raise Refusal(400, "Неизвестная модель.", kind="invalid_request_error")
+            return self.models[self.aliases[requested.casefold()]]
+        # An operational key without a model keeps addressing its own server.
+        key, _ = presented(headers)
+        for model in self.models.values():
+            if hmac.compare_digest(key.encode(), model.key.encode()):
+                return model
+        return self.models[self.default]
+
+    async def list_models(self, writer, headers):
+        model = self.select(headers, b"")
+        await identify(model, headers)
+        payload = json.dumps({"object": "list", "data": [
+            {"id": name, "object": "model", "owned_by": "root-hub"} for name in self.models
+        ]}).encode()
+        writer.write(f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(payload)}\r\nConnection: close\r\n\r\n".encode() + payload)
+        await writer.drain()
+
+
 async def forward(reader, writer, model, user, method, target, headers, body):
     """The request to the model server and its answer to the client. Returns the answer's status.
 
@@ -685,11 +744,22 @@ async def handle(reader, writer, model, record):
     if headers.get("expect", "").lower() == "100-continue":
         writer.write(b"HTTP/1.1 100 Continue\r\n\r\n")
         await writer.drain()
+    if isinstance(model, ModelRouter):
+        body = await request_body(reader, headers)
+        if method == "GET" and target.partition("?")[0] == "/v1/models":
+            await model.list_models(writer, headers)
+            record["status"] = 200
+            return
+        model = model.select(headers, body)
+        record["model"] = model.config.model
+    else:
+        body = None
     user, login, header = await identify(model, headers)
     record["user"] = login
-    if user is not None:
-        headers = impersonate(headers, header, model.key)
-    body = await request_body(reader, headers)
+    if user is not None or header != "authorization" and model.config.model == "mistral-5-nano":
+        headers = impersonate(headers, "authorization" if model.config.model == "mistral-5-nano" else header, model.key)
+    if body is None:
+        body = await request_body(reader, headers)
     if model.waiters.locked():
         raise Refusal(503, "Слишком много запросов ждут модель.", 10)
     async with model.waiters:
@@ -738,21 +808,29 @@ async def run(config, model):
         asyncio.get_running_loop().add_signal_handler(number, stopped.set)
     log("GATEWAY_START", address=f"{config.listen}:{server.sockets[0].getsockname()[1]}",
         model=config.model or "-", wake=config.wake_url)
-    housekeeping = asyncio.create_task(maintain(model))
+    models = list(model.models.values()) if isinstance(model, ModelRouter) else [model]
+    housekeeping = [asyncio.create_task(maintain(item)) for item in models]
     await stopped.wait()
-    housekeeping.cancel()
-    await asyncio.gather(housekeeping, return_exceptions=True)  # a report on the way finishes or gives up first
-    await model.flush()  # the last window of the attempt is reported before the gateway stops
+    for task in housekeeping:
+        task.cancel()
+    await asyncio.gather(*housekeeping, return_exceptions=True)
+    await asyncio.gather(*(item.flush() for item in models))
     server.close()
     await server.wait_closed()
 
 
 def main():
     config = Config()
-    key = config.key_file.read_text().strip() if config.key_file.is_file() else ""
-    if not config.valid() or not key:
+    if not config.valid():
         sys.exit("Invalid model gateway configuration")
-    asyncio.run(run(config, Model(config, key)))
+    if config.models:
+        model = ModelRouter(config)
+    else:
+        key = config.key_file.read_text().strip()
+        if not key:
+            sys.exit("Invalid model gateway configuration")
+        model = Model(config, key)
+    asyncio.run(run(config, model))
 
 
 if __name__ == "__main__":

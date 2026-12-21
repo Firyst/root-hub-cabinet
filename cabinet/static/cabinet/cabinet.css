@@ -451,6 +451,29 @@
     margin-top: 1.25rem;
 }
 
+
+.chat-model-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+}
+
+.chat-model-form .form-field {
+    min-width: 0;
+}
+
+.chat-model-form select {
+    width: 100%;
+}
+
+.chat-model-form .hero-button {
+    min-height: 2.875rem;
+    white-space: nowrap;
+}
+
+.chat-model-quota-note {
+    grid-column: 1 / -1;
+}
+
 .machine-spec-fields {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -44,7 +44,12 @@ if (panel) {
             try {
                 const response = await fetch(panel.dataset.modelLive, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout?.(8000) });
                 if (response.ok) {
+                    const selected = panel.querySelector("select[name=model]")?.value;
                     panel.innerHTML = await response.text();
+                    const select = panel.querySelector("select[name=model]");
+                    if (select && Array.from(select.options).some(option => option.value === selected)) {
+                        select.value = selected;
+                    }
                     alert = Date.now();
                 }
             } catch {

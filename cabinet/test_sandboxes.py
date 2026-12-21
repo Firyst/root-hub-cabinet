@@ -222,6 +222,36 @@ class SnapshotTests(TestCase):
         self.assertNotContains(self.client.get(self.env_url), "my tools")
         self.assertNotContains(self.client.get(reverse("cabinet:task-create")), "my tools")
 
+    def test_public_snapshot_passes_id_to_compute(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .sandboxes import SandboxForm
+        from .task_models import TaskAttempt
+        from .task_runtime import InvalidContainer
+
+        digest = "sha256:" + "d"*64
+        saved = TaskEnvironment.objects.create(name="Shared snapshot", source_type="snapshot",
+                                               snapshot_attempt=self.attempt, state="ready", image_id=digest)
+        data = dict(name="shared box", environment=saved.pk, gpu_count=0, vcpus=1, ram_mib=512, max_minutes=5)
+        form = SandboxForm(data, owner=self.other)
+        self.assertTrue(form.is_valid(), form.errors)
+        with patch("cabinet.task_connections.free_ports", return_value={41012}) as check:
+            job = form.save()
+        check.assert_called_once_with(sandbox_image=digest, snapshot=str(saved.pk))
+
+        now = timezone.now()
+        attempt = TaskAttempt.objects.create(job=job, worker_id=uuid4(), runtime=TaskAttempt.Runtime.COMPUTE,
+                                             started_at=now, deadline=now + timedelta(minutes=5))
+        engine = ComputeEngine("compute")
+        with patch.object(engine, "request", return_value=dict(returncode=0, stdout="container")) as request:
+            engine.create(attempt)
+        self.assertEqual(request.call_args.kwargs["snapshot"], str(saved.pk))
+        saved.owner = self.owner
+        saved.save(update_fields=["owner"])
+        attempt.refresh_from_db()
+        with self.assertRaises(InvalidContainer):
+            engine.create(attempt)
+
     def test_snapshot_is_not_an_upload_format(self):
         self.assertNotContains(self.client.get(self.env_url), 'value="snapshot"')
         self.client.post(self.env_url, dict(name="evil", base_image="ubuntu:26.04", source_type="snapshot",

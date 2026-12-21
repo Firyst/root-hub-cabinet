@@ -43,11 +43,14 @@ class ComputeEngine(ContainerEngine):
         if any("\0" in arg for arg in job.argv):
             raise InvalidContainer("Недопустимый символ в команде.")
         snapshot = None
-        if job.ssh_login and job.environment.owner_id is not None:
+        if job.ssh_login:
             env = job.environment
-            if env.owner_id != job.owner_id or env.source_type != "snapshot" or env.image_id != job.image_id:
+            if env.owner_id is not None and (env.owner_id != job.owner_id or env.source_type != "snapshot"):
                 raise InvalidContainer("Окружение песочницы недоступно.")
-            snapshot = str(env.pk)
+            if env.source_type == "snapshot":
+                if env.image_id != job.image_id:
+                    raise InvalidContainer("Окружение песочницы недоступно.")
+                snapshot = str(env.pk)
         home = None
         mounts = []
         for link in job.volume_links.select_related("volume"):
