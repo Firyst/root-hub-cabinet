@@ -19,10 +19,10 @@ for dev in "${cards[@]}"; do
     cap=${caps[0]}
     [[ $(<"${cap%/*}/name") == amdgpu ]]
     current=$(<"$cap")
-    if (( current > 100000000 )); then
-        echo 100000000 > "$cap"
+    if (( current != 150000000 )); then
+        echo 150000000 > "$cap"
     fi
     actual=$(<"$cap")
     echo "${dev##*/} PPT $actual microwatts"
-    (( actual > 0 && actual <= 100000000 ))
+    (( actual > 0 && actual <= 150000000 ))
 done

@@ -1,5 +1,5 @@
 [Unit]
-Description=Limit the two Root Hub Radeon VII cards to 100 W each
+Description=Limit the two Root Hub GPUs to 150 W each
 After=systemd-modules-load.service
 Before=root-hub-gpu-sensors.service
 StartLimitIntervalSec=120
