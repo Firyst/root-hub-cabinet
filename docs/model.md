@@ -148,7 +148,7 @@ GPU. У каждой модели свой credential и файл учёта; с
 ```
 MODEL_WAKE_DIGEST=<строка из вывода deploy/model_gateway.sh>
 MODEL_API_URL='https://ai.root-hub.ru/v1'
-MODEL_SERVICES='{"qwen3.8-flash-next":{"title":"Qwen3.8 Flash Next","owner":"philipp","environment":"<UUID окружения>","volumes":["<UUID домашнего тома>","<UUID тома с весами>"],"argv":["/usr/bin/python3","/volumes/<UUID домашнего тома>/qwen-flash-next/strata-serve/serve.py"],"port":8095,"gpu_count":2,"vcpus":24,"ram_mib":65536,"max_minutes":1440,"idle_seconds":600,"context_tokens":131072,"output_tokens":32768}}'
+MODEL_SERVICES='{"qwen3.8-flash-next":{"title":"Qwen3.8 Flash Next","owner":"philipp","environment":"<UUID окружения>","volumes":["<UUID домашнего тома>","<UUID тома с весами>"],"argv":["/usr/bin/python3","/volumes/<UUID домашнего тома>/qwen-flash-next/strata-serve/serve.py"],"port":8095,"gpu_count":2,"vcpus":24,"ram_mib":49152,"max_minutes":1440,"idle_seconds":600,"context_tokens":131072,"output_tokens":32768}}'
 ```
 
 | Поле | Смысл |

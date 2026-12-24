@@ -40,8 +40,12 @@ def cards(drm):
         if power is None:
             power = number(hw / "power1_input", 10**6)
         model = read(device / "product_name")
-        if not model and read(device / "revision") == "0xc1":
-            model = {"0x66af": "Radeon VII", "0x66a1": "Instinct MI50"}.get(read(device / "device"), "")
+        if not model:
+            dev_id, rev = read(device / "device"), read(device / "revision")
+            if dev_id == "0x66a1":
+                model = "Instinct MI50"
+            elif dev_id == "0x66af" and rev == "0xc1":
+                model = "Radeon VII"
         result.append({
             "id": device.resolve().name, "name": model or "AMD GPU",
             "usage": number(device / "gpu_busy_percent"),
