@@ -4,7 +4,7 @@ set -euo pipefail
 shopt -s nullglob
 cards=()
 for dev in /sys/bus/pci/drivers/amdgpu/????:??:??.?; do
-    if [[ $(<"$dev/vendor") == 0x1002 && $(<"$dev/device") == 0x66af ]]; then
+    if [[ $(<"$dev/vendor") == 0x1002 && ( $(<"$dev/device") == 0x66af || $(<"$dev/device") == 0x66a1 ) ]]; then
         cards+=("$dev")
     fi
 done
@@ -13,7 +13,7 @@ if (( ${#cards[@]} != 2 )); then
     exit 1
 fi
 for dev in "${cards[@]}"; do
-    [[ $(<"$dev/vendor") == 0x1002 && $(<"$dev/device") == 0x66af ]]
+    [[ $(<"$dev/vendor") == 0x1002 && ( $(<"$dev/device") == 0x66af || $(<"$dev/device") == 0x66a1 ) ]]
     caps=("$dev"/hwmon/hwmon*/power1_cap)
     [[ ${#caps[@]} == 1 ]]
     cap=${caps[0]}

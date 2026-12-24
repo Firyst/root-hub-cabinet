@@ -15,7 +15,7 @@ GPU_LABEL = "org.roothub.task.gpu"
 ROOTS = {"bulk": Path("/srv/root-hub/bulk/volumes"), "reliable": Path("/srv/root-hub/reliable")}
 PREFIX = "root-hub-task-"
 LABEL = "org.roothub.task.attempt"
-RAM_MIB = 69632  # what the tasks together may take of the machine's memory; the rest stays to its system
+RAM_MIB = 53248  # what the tasks together may take of the machine's memory; the rest stays to its system
 MAX_SECONDS = 864_000  # the longest task of the cabinet: MAX_MINUTES in cabinet/task_models.py, ten days
 
 
@@ -29,7 +29,7 @@ def radeon_cards(driver=Path("/sys/bus/pci/drivers/amdgpu")):
     try:
         cards = sorted(dev.name for dev in driver.glob("????:??:??.?")
                        if (dev / "vendor").read_text().strip() == "0x1002"
-                       and (dev / "device").read_text().strip() == "0x66af")
+                       and (dev / "device").read_text().strip() in ("0x66af", "0x66a1"))
     except OSError:
         return ()
     return tuple(cards) if len(cards) == 2 else ()

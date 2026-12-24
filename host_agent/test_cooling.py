@@ -48,7 +48,7 @@ class FanTests(unittest.TestCase):
                 hw = root / card / "hwmon" / f"hwmon{i}"
                 hwmon(hw, "amdgpu", [("junction", 45000), ("mem", 46000 + i * 5000), ("edge", 29000)])
                 (root / card / "vendor").write_text("0x1002")
-                (root / card / "device").write_text("0x66af")
+                (root / card / "device").write_text("0x66a1" if i else "0x66af")
             self.assertEqual(fan.gpu_readings(root), (29000, 45000, 46000, 29000, 45000, 51000))
             (hw / "temp2_fault").write_text("1")
             with self.assertRaises(ValueError):

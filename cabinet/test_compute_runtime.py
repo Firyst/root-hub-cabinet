@@ -215,11 +215,11 @@ class ComputeTests(TestCase):
         from host_agent import cooling
         with tempfile.TemporaryDirectory() as directory:
             driver = Path(directory)
-            for slot in (*CARDS, "0000:05:00.0"):
+            for idx, slot in enumerate((*CARDS, "0000:05:00.0")):
                 dev = driver / slot
                 dev.mkdir()
                 (dev / "vendor").write_text("0x1002\n")
-                (dev / "device").write_text("0x66af\n")
+                (dev / "device").write_text("0x66a1\n" if idx == 1 else "0x66af\n")
                 for module in (gpu_start, runtime, cooling):
                     self.assertEqual(module.radeon_cards(driver), CARDS if slot == CARDS[1] else ())
             (dev / "device").write_text("0x1234")

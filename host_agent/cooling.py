@@ -30,7 +30,7 @@ def radeon_cards(driver=Path("/sys/bus/pci/drivers/amdgpu")):
     try:
         cards = sorted(dev.name for dev in driver.glob("????:??:??.?")
                        if (dev / "vendor").read_text().strip() == "0x1002"
-                       and (dev / "device").read_text().strip() == "0x66af")
+                       and (dev / "device").read_text().strip() in ("0x66af", "0x66a1"))
     except OSError:
         return ()
     return tuple(cards) if len(cards) == 2 else ()
