@@ -12,6 +12,15 @@
         </form>
         <small>Если опция выключена, запрос к спящей модели получит ошибку. Ручной запуск остаётся доступен на этой странице.</small>
     </div>
+    {% if opencode %}
+        <div class="cabinet-section task-stack">
+            <h3>Скопировать OpenCode шаблон</h3>
+            <p>Добавь шаблон в <code>~/.config/opencode/opencode.json</code> и подставь свой ключ API в поле <code>apiKey</code>.</p>
+            <pre class="task-log" data-opencode>{{ opencode }}</pre>
+            <button class="hero-button hero-button-secondary" type="button" data-copy="opencode">Копировать OpenCode шаблон</button>
+            <p>Первый запрос к спящей модели ждёт загрузки 2–3 минуты, остальные отвечают сразу.</p>
+        </div>
+    {% endif %}
     <div class="cabinet-section task-stack">
         <h3>Ключ API</h3>
         {% if new_key %}
@@ -38,14 +47,4 @@
             </form>
         {% endif %}
     </div>
-    {% if opencode %}
-        <div class="cabinet-section task-stack">
-            <h3>Подключение OpenCode</h3>
-            <p><strong>1.</strong> Сохрани ключ в файл <code>~/.config/opencode/root-hub.key</code> одной строкой, без пробелов.</p>
-            <p><strong>2.</strong> Добавь провайдера в <code>~/.config/opencode/opencode.json</code>. Замени <code>&lt;user&gt;</code> на имя своего пользователя.</p>
-            <pre class="task-log" data-opencode>{{ opencode }}</pre>
-            <button class="hero-button hero-button-secondary" type="button" data-copy="opencode">Копировать конфиг</button>
-            <p>Первый запрос к спящей модели ждёт загрузки 2–3 минуты, остальные отвечают сразу.</p>
-        </div>
-    {% endif %}
 </section>

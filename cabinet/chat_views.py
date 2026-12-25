@@ -17,7 +17,7 @@ from . import model_keys, model_service
 from .task_models import TaskCharge, TaskJob
 from .task_scheduler import month_start, quota_status
 
-OPENCODE_KEY = "/home/<user>/.config/opencode/root-hub.key"  # where the instruction has the key kept
+OPENCODE_KEY = "ВСТАВЬ_СВОЙ_КЛЮЧ_API"
 
 
 def choices():
@@ -51,12 +51,13 @@ def opencode_config():
     models = {}
     for name, title, _ in choices():
         entry = settings.MODEL_SERVICES[name]
+        display = title if "(Root Hub)" in title else f"{title} (Root Hub)"
         limit = {client: entry[key] for client, key in (("context", "context_tokens"), ("output", "output_tokens"))
                  if key in entry}
-        models[name] = {"name": title, "limit": limit} if limit else {"name": title}
+        models[name] = {"name": display, "limit": limit} if limit else {"name": display}
     config = {"$schema": "https://opencode.ai/config.json", "provider": {"root-hub": {
         "npm": "@ai-sdk/openai-compatible", "name": "Root Hub", "options": {
-            "baseURL": settings.MODEL_API_URL.rstrip("/"), "apiKey": "{file:" + OPENCODE_KEY + "}"},
+            "baseURL": settings.MODEL_API_URL.rstrip("/"), "apiKey": OPENCODE_KEY},
         "models": models,
     }}}
     if models:

@@ -645,19 +645,21 @@ class ChatPageTests(Fixture):
         with self.settings(MODEL_API_URL="https://ai.root-hub.ru/v1/", MODEL_SERVICES={
                 NAME: SERVICE | {"context_tokens": 131072, "output_tokens": 32768}}):
             page = self.client.get(self.page)
-        block = re.search(r'<pre class="task-log" data-opencode>(.*?)</pre>', page.content.decode(), re.S).group(1)
+        body = page.content.decode()
+        block = re.search(r'<pre class="task-log" data-opencode>(.*?)</pre>', body, re.S).group(1)
         config = json.loads(html.unescape(block))
         self.assertEqual(config, {
             "$schema": "https://opencode.ai/config.json",
             "provider": {"root-hub": {
                 "npm": "@ai-sdk/openai-compatible", "name": "Root Hub",
                 "options": {"baseURL": "https://ai.root-hub.ru/v1",
-                            "apiKey": "{file:/home/<user>/.config/opencode/root-hub.key}"},
-                "models": {NAME: {"name": "Qwen3.8 Flash Next", "limit": {"context": 131072, "output": 32768}}},
+                            "apiKey": "ВСТАВЬ_СВОЙ_КЛЮЧ_API"},
+                "models": {NAME: {"name": "Qwen3.8 Flash Next (Root Hub)", "limit": {"context": 131072, "output": 32768}}},
             }},
             "model": "root-hub/" + NAME,
         })
-        self.assertContains(page, "root-hub.key")
+        self.assertLess(body.index("Разрешить автозапуск сессии по запросу"), body.index("Скопировать OpenCode шаблон"))
+        self.assertLess(body.index("Скопировать OpenCode шаблон"), body.index("<h3>Ключ API</h3>"))
         with self.settings(MODEL_SERVICES={NAME: SERVICE | {"output_tokens": 0}}):  # a broken limit breaks the model
             self.assertNotContains(self.client.get(self.page), "<select")
 
