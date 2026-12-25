@@ -309,8 +309,49 @@ class ThermalTests(TestCase):
 
     def test_old_power_limit_blocks_gpu_immediately(self):
         cap = self.root / CARDS[0] / "hwmon/hwmon0/power1_cap"
-        cap.write_text("160000000")
+        cap.write_text("210000000")
         with self.assertRaisesRegex(self.guard.ProtectionError, "лимит мощности"):
             self.sample(0)
-        cap.write_text("150000000")
+        cap.write_text("200000000")
         self.sample(1)
+
+    def test_gpu_power_helper_validates_persists_and_rolls_back(self):
+        from compute import gpu_power
+        state = self.root / "gpu-power-watts"
+        for bad in (40, 55, 205, 210, 0, -50, True, "150", 150.0):
+            with self.assertRaises(ValueError):
+                gpu_power.set_power(bad, state_file=state)
+        self.assertFalse(state.exists())
+
+        with patch.object(gpu_power.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual(gpu_power.set_power(180, state_file=state), 180)
+            self.assertEqual(state.read_text(encoding="utf-8"), "180\n")
+            self.assertEqual(run.call_args.args[0], ["/usr/bin/systemctl", "restart", gpu_power.SERVICE])
+
+        with patch.object(gpu_power.subprocess, "run") as run:
+            run.return_value.returncode = 1
+            run.return_value.stderr = "service failed"
+            run.return_value.stdout = ""
+            with self.assertRaisesRegex(RuntimeError, "service failed"):
+                gpu_power.set_power(200, state_file=state)
+            self.assertEqual(state.read_text(encoding="utf-8"), "180\n")
+
+    def test_runtime_gpu_power_actions(self):
+        state = self.root / "gpu-power-watts"
+        state.write_text("170\n")
+        with patch.object(runtime, "radeon_cards", return_value=CARDS):
+            status = runtime.gpu_power_status(pci=self.root, state_file=state)
+        self.assertEqual(status["configured"], 170)
+        self.assertEqual(status["cards"], [{"pci": CARDS[0], "watts": 150}, {"pci": CARDS[1], "watts": 150}])
+        with patch.object(runtime.subprocess, "run") as sudo, \
+                patch.object(runtime, "gpu_power_status", return_value=status):
+            sudo.return_value.returncode = 0
+            sudo.return_value.stdout = '{"watts": 180}\n'
+            sudo.return_value.stderr = ""
+            reply = runtime.execute(dict(action="set_gpu_power", watts=180))
+            self.assertEqual(reply["returncode"], 0)
+            self.assertEqual(sudo.call_args.args[0], ["/usr/bin/sudo", "-n", runtime.GPU_POWER_HELPER])
+            for bad in (40, 155, 210, True):
+                with self.assertRaises(ValueError):
+                    runtime.execute(dict(action="set_gpu_power", watts=bad))

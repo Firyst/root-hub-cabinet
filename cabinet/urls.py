@@ -3,7 +3,9 @@ from django.urls import path
 
 from .inference_views import InferenceCancelView, InferenceLiveView, InferenceQueueView, InferenceResultView
 from .chat_views import ChatAutoStartView, ChatKeyView, ChatLiveView, ChatStartView
-from .management_views import AcceptInvitationView, InviteCreateView, ManageAccountView, ManagementIndexView
+from .management_views import (
+    AcceptInvitationView, GpuPowerView, InviteCreateView, ManageAccountView, ManagementIndexView,
+)
 from .model_keys import keys_api
 from .model_service import usage_api, wake_api
 from .task_views import (
@@ -42,6 +44,7 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("invite/", AcceptInvitationView.as_view(), name="invitation-accept"),
     path("management/", ManagementIndexView.as_view(), name="management"),
+    path("management/gpu-power/", GpuPowerView.as_view(), name="gpu-power"),
     path("management/volumes/", VolumeUsageView.as_view(), name="volume-usage"),
     path("management/invite/", InviteCreateView.as_view(), name="invite-create"),
     path("management/accounts/<int:pk>/", ManageAccountView.as_view(), name="manage-account"),

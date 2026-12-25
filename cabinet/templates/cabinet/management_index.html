@@ -10,6 +10,35 @@
             </div>
         </div>
     </section>
+    <section class="cabinet-section management-panel" aria-labelledby="management-gpu-power">
+        <div class="management-heading">
+            <h2 id="management-gpu-power">Мощность GPU</h2>
+            {% if gpu_power and gpu_power.cards %}
+                <div class="gpu-power-cards">
+                    {% for card in gpu_power.cards %}
+                        <span class="machine-status machine-status-running">{{ card.pci }}: {% if card.watts %}{{ card.watts }} Вт{% else %}—{% endif %}</span>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </div>
+        {% if gpu_power_error %}
+            <p class="form-help">{{ gpu_power_error }}</p>
+        {% else %}
+            <form class="gpu-power-form" method="post" action="{% url 'cabinet:gpu-power' %}">
+                {% csrf_token %}
+                <label class="gpu-power-field" for="gpu-power-watts">
+                    <span>Лимит PPT на каждую карту</span>
+                    <select id="gpu-power-watts" name="watts">
+                        {% for value in gpu_power_choices %}
+                            <option value="{{ value }}"{% if value == gpu_power_selected %} selected{% endif %}>{{ value }} Вт</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <button class="hero-button hero-button-primary" type="submit">Применить</button>
+            </form>
+            <p class="form-help">Сохраняется в <code>/etc/root-hub/gpu-power-watts</code> и сразу применяется через <code>root-hub-gpu-power.service</code> (переживает перезагрузку Compute).</p>
+        {% endif %}
+    </section>
     <section class="cabinet-section management-panel" aria-labelledby="management-accounts">
         <h2 id="management-accounts">Аккаунты</h2>
         <ul class="management-list">

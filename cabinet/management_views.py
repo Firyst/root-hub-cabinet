@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.mixins import UserPassesTestMixin
@@ -16,14 +17,29 @@ from django.views.generic import View
 
 from accounts.models import Invitation, User
 
+from .compute_runtime import ComputeEngine
 from .invitations import accept_invite, find_invite, issue_token
 from .management_forms import AccountQuotaForm, InvitationForm, MachineTransferForm
 from .models import VirtualMachine, VirtualMachineQuota
 from .quotas import quota_is_expired, vm_quota_state
 from .task_forms import TaskQuotaForm
 from .task_models import TaskQuota
+from .task_runtime import RuntimeUnavailable
 from .task_scheduler import lock_node
 from .views import CabinetView
+
+GPU_POWER_CHOICES = tuple(range(50, 201, 10))
+GPU_POWER_DEFAULT = 150
+
+
+def fetch_gpu_power():
+    if not settings.VOLUME_COMPUTE_HOST:
+        return None, "Узел Compute не настроен (VOLUME_COMPUTE_HOST)."
+    try:
+        data = ComputeEngine("compute").request("gpu_power")
+    except RuntimeUnavailable as error:
+        return None, f"Не удалось получить лимит мощности GPU: {error}"
+    return data, None
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -48,7 +64,50 @@ class ManagementIndexView(ManagementView):
         accounts = User.objects.select_related("invitation", "virtual_machine_quota").annotate(
             machine_total=Count("virtual_machines"),
         ).order_by("username")
-        return super().get_context_data(accounts=accounts, **kwargs)
+        gpu_power, gpu_power_error = fetch_gpu_power()
+        selected = GPU_POWER_DEFAULT
+        if gpu_power:
+            card_watts = [c["watts"] for c in gpu_power.get("cards", []) if isinstance(c.get("watts"), int)]
+            if card_watts and len(set(card_watts)) == 1 and card_watts[0] in GPU_POWER_CHOICES:
+                selected = card_watts[0]
+            elif gpu_power.get("configured") in GPU_POWER_CHOICES:
+                selected = gpu_power["configured"]
+        return super().get_context_data(
+            accounts=accounts,
+            gpu_power=gpu_power,
+            gpu_power_error=gpu_power_error,
+            gpu_power_choices=GPU_POWER_CHOICES,
+            gpu_power_selected=selected,
+            **kwargs,
+        )
+
+
+class GpuPowerView(ManagementView):
+    http_method_names = ["post"]
+
+    def post(self, request):
+        raw = request.POST.get("watts", "").strip()
+        try:
+            watts = int(raw)
+        except ValueError:
+            watts = None
+        if watts not in GPU_POWER_CHOICES:
+            messages.error(request, "Допустимый лимит мощности GPU — от 50 до 200 Вт с шагом 10 Вт.")
+            return redirect("cabinet:management")
+        if not settings.VOLUME_COMPUTE_HOST:
+            messages.error(request, "Узел Compute не настроен (VOLUME_COMPUTE_HOST).")
+            return redirect("cabinet:management")
+        try:
+            reply = ComputeEngine("compute").request("set_gpu_power", watts=watts)
+        except RuntimeUnavailable as error:
+            messages.error(request, f"Не удалось применить лимит мощности GPU: {error}")
+            return redirect("cabinet:management")
+        if reply.get("returncode") != 0:
+            detail = (reply.get("stderr") or "").strip()
+            messages.error(request, f"Служба мощности GPU вернула ошибку{': ' + detail if detail else '.'}")
+        else:
+            messages.success(request, f"Лимит мощности GPU установлен: {watts} Вт (применено через root-hub-gpu-power.service).")
+        return redirect("cabinet:management")
 
 
 class InviteCreateView(ManagementView):

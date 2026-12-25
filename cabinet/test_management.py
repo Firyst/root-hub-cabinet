@@ -1,7 +1,8 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -48,14 +49,18 @@ class ManagementTests(TestCase):
 
     def test_only_superusers_can_manage_accounts(self):
         account_url = reverse("cabinet:manage-account", args=[self.owner.pk])
+        gpu_power_url = reverse("cabinet:gpu-power")
         for url in (self.management, self.create, account_url):
             self.assertRedirects(self.client.get(url), f"{reverse('cabinet:login')}?next={url}")
+        self.assertRedirects(self.client.post(gpu_power_url, {"watts": "150"}),
+                             f"{reverse('cabinet:login')}?next={gpu_power_url}")
         for user in (self.owner, self.staff):
             self.client.force_login(user)
             self.assertNotContains(self.client.get(reverse("cabinet:home")), '>Управление</a>')
             for url in (self.management, self.create, account_url):
                 self.assertEqual(self.client.get(url).status_code, 403)
                 self.assertEqual(self.client.post(url, self.invite_data).status_code, 403)
+            self.assertEqual(self.client.post(gpu_power_url, {"watts": "150"}).status_code, 403)
         self.assertFalse(Invitation.objects.exists())
 
     def test_assigns_vm_before_activation_and_activates_once(self):
@@ -138,3 +143,37 @@ class ManagementTests(TestCase):
         self.assertEqual(Invitation.objects.count(), 1)
         self.assertEqual(secured.post(self.accept, self.activation(token)).status_code, 403)
         self.assertFalse(invite.account.is_active)
+
+    @override_settings(VOLUME_COMPUTE_HOST="192.168.100.101")
+    def test_admin_gpu_power_control(self):
+        gpu_power_url = reverse("cabinet:gpu-power")
+        status = {
+            "configured": 150,
+            "cards": [{"pci": "0000:03:00.0", "watts": 150}, {"pci": "0000:04:00.0", "watts": 150}],
+            "min": 50, "max": 200, "step": 10,
+        }
+        self.client.force_login(self.admin)
+        with patch("cabinet.management_views.ComputeEngine.request", return_value=status) as req:
+            response = self.client.get(self.management)
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Мощность GPU")
+            self.assertContains(response, "0000:03:00.0: 150 Вт")
+            self.assertContains(response, '<option value="50">50 Вт</option>')
+            self.assertContains(response, '<option value="200">200 Вт</option>')
+            self.assertContains(response, '<option value="150" selected>150 Вт</option>')
+            req.assert_called_once_with("gpu_power")
+
+        with patch("cabinet.management_views.ComputeEngine.request", return_value={"returncode": 0}) as req:
+            response = self.client.post(gpu_power_url, {"watts": "180"})
+            self.assertRedirects(response, self.management, fetch_redirect_response=False)
+            req.assert_called_once_with("set_gpu_power", watts=180)
+
+        with patch("cabinet.management_views.ComputeEngine.request") as req:
+            for bad in ("40", "155", "210", "abc"):
+                response = self.client.post(gpu_power_url, {"watts": bad})
+                self.assertRedirects(response, self.management, fetch_redirect_response=False)
+            req.assert_not_called()
+
+        secured = Client(enforce_csrf_checks=True)
+        secured.force_login(self.admin)
+        self.assertEqual(secured.post(gpu_power_url, {"watts": "150"}).status_code, 403)

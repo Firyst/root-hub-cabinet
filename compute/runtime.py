@@ -11,6 +11,12 @@ import time
 from uuid import UUID
 
 GPU_HELPER = "/opt/root-hub/gpu_start.py"
+GPU_POWER_HELPER = "/opt/root-hub/gpu_power.py"
+GPU_POWER_STATE = Path("/etc/root-hub/gpu-power-watts")
+GPU_POWER_MIN_W = 50
+GPU_POWER_MAX_W = 200
+GPU_POWER_STEP_W = 10
+GPU_POWER_DEFAULT_W = 150
 GPU_LABEL = "org.roothub.task.gpu"
 ROOTS = {"bulk": Path("/srv/root-hub/bulk/volumes"), "reliable": Path("/srv/root-hub/reliable")}
 PREFIX = "root-hub-task-"
@@ -52,7 +58,7 @@ def available():
             device = Path("/sys/bus/pci/devices") / card
             hw, = (device / "hwmon").glob("hwmon*")
             temperatures = [int((hw / f"temp{i}_input").read_text()) for i in (1, 2, 3)]
-            if (0 < int((hw / "power1_cap").read_text()) <= 150000000 and
+            if (0 < int((hw / "power1_cap").read_text()) <= GPU_POWER_MAX_W * 1_000_000 and
                     all(0 < t < limit for t, limit in zip(temperatures, (85000, 95000, 85000)))):
                 cards.append(card)
         except (OSError, ValueError):
@@ -291,8 +297,49 @@ def script_file(uid):
     return Path.home() / ".rh-task-scripts" / uid
 
 
+def gpu_power_status(pci=Path("/sys/bus/pci/devices"), state_file=GPU_POWER_STATE):
+    configured = GPU_POWER_DEFAULT_W
+    try:
+        raw = int(state_file.read_text(encoding="utf-8").strip())
+        if GPU_POWER_MIN_W <= raw <= GPU_POWER_MAX_W and raw % GPU_POWER_STEP_W == 0:
+            configured = raw
+    except (OSError, ValueError):
+        pass
+    cards = []
+    for card in radeon_cards():
+        watts = None
+        try:
+            hw, = (pci / card / "hwmon").glob("hwmon*")
+            watts = round(int((hw / "power1_cap").read_text()) / 1_000_000)
+        except (OSError, ValueError):
+            pass
+        cards.append({"pci": card, "watts": watts})
+    return {
+        "configured": configured,
+        "cards": cards,
+        "min": GPU_POWER_MIN_W,
+        "max": GPU_POWER_MAX_W,
+        "step": GPU_POWER_STEP_W,
+    }
+
+
+def set_gpu_power(watts):
+    check(type(watts) is int and GPU_POWER_MIN_W <= watts <= GPU_POWER_MAX_W and watts % GPU_POWER_STEP_W == 0)
+    result = subprocess.run(
+        ["/usr/bin/sudo", "-n", GPU_POWER_HELPER],
+        input=json.dumps({"watts": watts}) + "\n",
+        capture_output=True, text=True, timeout=18,
+    )
+    status = gpu_power_status()
+    return dict(returncode=result.returncode, stdout=result.stdout, stderr=result.stderr, **status)
+
+
 def execute(req):
     action = req["action"]
+    if action == "gpu_power":
+        return gpu_power_status()
+    if action == "set_gpu_power":
+        return set_gpu_power(req["watts"])
     if action == "ports":
         check(subprocess.run(["/usr/bin/systemctl", "is-active", "--quiet", "root-hub-relay.service"],
                              timeout=3).returncode == 0)
