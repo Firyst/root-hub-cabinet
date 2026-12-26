@@ -880,3 +880,53 @@ class MultiModelGatewayTests(SimpleTestCase):
                 await server.wait_closed()
                 await mistral.unload()
                 await qwen.unload()
+
+    async def test_usage_drop_resets_ready_and_reattaches_same_port(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "strata.key").write_text(KEY)
+            config = gateway.Config({
+                "LISTEN": "127.0.0.1", "PORT": "0", "ALLOW": "127.0.0.1",
+                "CREDENTIALS_DIRECTORY": directory, "STATE_DIRECTORY": directory,
+                "MODEL_WAKE_TOKEN": "t" * 32, "MODEL": "mistral-5-nano",
+                "MODELS": json.dumps({"mistral-5-nano": {"credential": "strata.key"}}),
+            })
+            router = gateway.ModelRouter(config)
+            model = router.models["mistral-5-nano"]
+            fake = FakeModel()
+            await fake.load()
+            model.keys = {DIGEST: (7, "alice", True)}
+            model.keys_at = time.monotonic()
+            server = await gateway.listen(config, router)
+            port = server.sockets[0].getsockname()[1]
+            attempts = iter(["attempt-old", "attempt-new"])
+            wakes = []
+
+            def wake(item, user):
+                aid = next(attempts)
+                wakes.append((aid, user))
+                return {"state": "running", "attempt": aid, "port": fake.port}
+
+            try:
+                with patch.object(gateway, "cabinet", side_effect=wake):
+                    headers = {"Authorization": f"Bearer {PERSONAL}"}
+                    self.assertEqual(parsed(await ask(port, headers=headers))[0], 200)
+                    self.assertEqual(model.attempt, "attempt-old")
+                    self.assertTrue(model.ready)
+
+                    # Cabinet drops usage for the ended attempt; new session stays on the same port.
+                    with patch.object(gateway, "report_usage", return_value="drop"):
+                        await model.flush()
+                    self.assertFalse(model.ready)
+                    self.assertIsNone(model.attempt)
+                    self.assertIsNone(model.port)
+
+                    # Next request must re-wake to attach to the new attempt ID instead of reusing the port blindly.
+                    self.assertEqual(parsed(await ask(port, headers=headers))[0], 200)
+                    self.assertEqual(model.attempt, "attempt-new")
+                    self.assertTrue(model.ready)
+                    self.assertEqual(wakes, [("attempt-old", 7), ("attempt-new", 7)])
+            finally:
+                server.close()
+                await server.wait_closed()
+                await fake.unload()

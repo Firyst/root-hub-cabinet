@@ -529,6 +529,7 @@ class Model:
                 self.save_state()
             elif outcome == "drop":  # the attempt ended and the cabinet already billed its tail
                 log("USAGE_DROP", attempt=self.attempt, seq=self.seq)
+                self.ready, self.port = False, None
                 self.attempt, self.seq = None, 0
                 self.load, self.load_seen, self.ledger = 0.0, None, Ledger()
                 self.remove_state()
@@ -568,7 +569,7 @@ class Model:
 
         user is whose request wakes the model: its load bills to them.
         """
-        if self.ready:
+        if self.ready and self.attempt:
             return self.port
         waking = self.waking or asyncio.create_task(self.wake(user))
         self.waking = waking
