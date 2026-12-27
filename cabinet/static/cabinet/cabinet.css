@@ -1786,9 +1786,18 @@
     padding: clamp(1rem, 2.5vw, 1.8rem);
 }
 
+.task-load-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem 1.2rem;
+}
+
 .task-load-legend {
     display: flex;
     flex-wrap: wrap;
+    margin-left: auto;
     gap: 0.65rem 1.2rem;
     color: var(--muted);
     font-size: 0.85rem;
@@ -1810,10 +1819,6 @@
 .task-load-swatch-model { background: var(--aqua); }
 .task-load-swatch-sandbox { background: #ffab58; }
 .task-load-swatch-task { background: #8fca7a; }
-
-.task-load-note {
-    font-size: 0.85rem;
-}
 
 .task-load-scroll {
     overflow-x: auto;
@@ -1855,7 +1860,7 @@
 }
 
 .task-load-cell--future {
-    border: 0;
+    border: 1px dashed #5f7072;
     background: transparent;
     cursor: default;
 }

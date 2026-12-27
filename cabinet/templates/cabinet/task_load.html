@@ -1,11 +1,12 @@
 <section class="cabinet-section task-stack task-load" aria-labelledby="task-load-title" data-task-load>
-    <h2 id="task-load-title">История загрузки GPU</h2>
-    <div class="task-load-legend" aria-label="Обозначения типов задач">
-        <span><span class="task-load-swatch task-load-swatch-model" aria-hidden="true"></span>Модель</span>
-        <span><span class="task-load-swatch task-load-swatch-sandbox" aria-hidden="true"></span>Песочница</span>
-        <span><span class="task-load-swatch task-load-swatch-task" aria-hidden="true"></span>Обычная задача</span>
+    <div class="task-load-heading">
+        <h2 id="task-load-title">История загрузки</h2>
+        <div class="task-load-legend" aria-label="Обозначения типов задач">
+            <span><span class="task-load-swatch task-load-swatch-model" aria-hidden="true"></span>Модель</span>
+            <span><span class="task-load-swatch task-load-swatch-sandbox" aria-hidden="true"></span>Песочница</span>
+            <span><span class="task-load-swatch task-load-swatch-task" aria-hidden="true"></span>Обычная задача</span>
+        </div>
     </div>
-    <p class="task-load-note">Каждый квадратик — один час. Верхний ряд — сегодня; будущие часы пока не показаны.</p>
     <div class="task-load-scroll">
         <div class="task-load-table">
             {% for row in load_rows %}
