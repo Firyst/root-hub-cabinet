@@ -1820,37 +1820,26 @@
     padding-bottom: 0.35rem;
 }
 
-.task-load-day {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem 0.8rem;
-    margin-top: 0.9rem;
+.task-load-table {
+    display: grid;
+    grid-template-columns: 13rem repeat(24, 1.275rem);
+    grid-auto-rows: 1.275rem;
+    gap: 0.35rem;
+    width: max-content;
 }
 
 .task-load-day-label {
-    flex: 0 0 auto;
+    align-self: center;
     color: var(--muted);
     font-size: 0.85rem;
-}
-
-.task-load-grid {
-    display: grid;
-    grid-template-columns: repeat(24, minmax(0, 1fr));
-    gap: 0.35rem;
-    flex: 1 1 24rem;
-    min-width: 24rem;
-    /* 24 × 1.275rem + 23 × 0.35rem: cells never grow beyond this width. */
-    max-width: 38.65rem;
+    white-space: nowrap;
 }
 
 .task-load-cell {
     box-sizing: border-box;
-    aspect-ratio: 1;
+    width: 100%;
+    height: 100%;
     min-width: 0;
-    /* About 1.5 × the 0.85rem day-label font size. */
-    max-width: 1.275rem;
-    max-height: 1.275rem;
     padding: 0;
     border: 1px solid var(--line);
     border-radius: 0.3rem;

@@ -7,45 +7,43 @@
     </div>
     <p class="task-load-note">Каждый квадратик — один час. Верхний ряд — сегодня; будущие часы пока не показаны.</p>
     <div class="task-load-scroll">
-        {% for row in load_rows %}
-            <div class="task-load-day">
+        <div class="task-load-table">
+            {% for row in load_rows %}
                 <span class="task-load-day-label">
                     {% if forloop.counter0 == 0 %}Сегодня{% elif forloop.counter0 == 1 %}Вчера{% endif %}
                     · {{ row.0.start|date:"d.m.Y" }}
                 </span>
-                <div class="task-load-grid">
-                    {% for cell in row %}
-                        {% if cell.visible %}
-                            <button type="button" class="task-load-cell" data-load-cell="{{ cell.index }}"
-                                {% if cell.background %}style="background: {{ cell.background }};"{% endif %}
-                                aria-label="{{ cell.start|date:"d.m.Y, H:i" }}: {% if cell.tasks %}{{ cell.tasks|length }} задач{% else %}нет нагрузки{% endif %}">
-                                <span class="task-load-details" hidden>
-                                    <span class="task-load-tooltip-title">{{ cell.start|date:"d.m.Y, H:i" }}–{{ cell.end|date:"H:i" }}</span>
-                                    {% if cell.tasks %}
-                                        {% for task in cell.tasks %}
-                                            <span class="task-load-task">
-                                                <strong>{{ task.name }}</strong>
-                                                <span>{{ task.owner }} · {{ task.kind_label }}</span>
-                                                {% if task.model_users %}
-                                                    <span class="task-load-users">
-                                                        {% for user in task.model_users %}
-                                                            <span>{{ user.name }} — {{ user.requests }} зап. · {{ user.busy_seconds }} с</span>
-                                                        {% endfor %}
-                                                    </span>
-                                                {% endif %}
-                                            </span>
-                                        {% endfor %}
-                                    {% else %}
-                                        <span>Нет нагрузки</span>
-                                    {% endif %}
-                                </span>
-                            </button>
-                        {% else %}
-                            <span class="task-load-cell task-load-cell--future" aria-hidden="true"></span>
-                        {% endif %}
-                    {% endfor %}
-                </div>
-            </div>
-        {% endfor %}
+                {% for cell in row %}
+                    {% if cell.visible %}
+                        <button type="button" class="task-load-cell" data-load-cell="{{ cell.index }}"
+                            {% if cell.background %}style="background: {{ cell.background }};"{% endif %}
+                            aria-label="{{ cell.start|date:"d.m.Y, H:i" }}: {% if cell.tasks %}{{ cell.tasks|length }} задач{% else %}нет нагрузки{% endif %}">
+                            <span class="task-load-details" hidden>
+                                <span class="task-load-tooltip-title">{{ cell.start|date:"d.m.Y, H:i" }}–{{ cell.end|date:"H:i" }}</span>
+                                {% if cell.tasks %}
+                                    {% for task in cell.tasks %}
+                                        <span class="task-load-task">
+                                            <strong>{{ task.name }}</strong>
+                                            <span>{{ task.owner }} · {{ task.kind_label }}</span>
+                                            {% if task.model_users %}
+                                                <span class="task-load-users">
+                                                    {% for user in task.model_users %}
+                                                        <span>{{ user.name }} — {{ user.requests }} зап. · {{ user.busy_seconds }} с</span>
+                                                    {% endfor %}
+                                                </span>
+                                            {% endif %}
+                                        </span>
+                                    {% endfor %}
+                                {% else %}
+                                    <span>Нет нагрузки</span>
+                                {% endif %}
+                            </span>
+                        </button>
+                    {% else %}
+                        <span class="task-load-cell task-load-cell--future" aria-hidden="true"></span>
+                    {% endif %}
+                {% endfor %}
+            {% endfor %}
+        </div>
     </div>
 </section>
