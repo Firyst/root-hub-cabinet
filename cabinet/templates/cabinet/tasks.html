@@ -1,9 +1,10 @@
 {% extends "cabinet/layout.html" %}
 {% load static %}
 {% block title %}Задачи{% endblock %}
-{% block scripts %}<script src="{% static 'cabinet/task_live.js' %}?v=2" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'cabinet/task_live.js' %}?v=2" defer></script><script src="{% static 'cabinet/task_load.js' %}" defer></script>{% endblock %}
 {% block content %}
     <div class="node-dashboard" data-task-live="{% url 'cabinet:tasks-live' %}">
         {% include "cabinet/tasks_dashboard.html" %}
     </div>
+    <div class="task-load-popup" data-task-load-popup hidden></div>
 {% endblock %}

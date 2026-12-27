@@ -17,6 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import View
 
 from .task_forms import TaskEnvironmentForm, TaskJobForm
+from .task_load import load_panel
 from .task_models import ComputeNode, TaskAttempt, TaskEnvironment, TaskJob, TaskNode
 from .task_volumes import UNFINISHED
 from .task_scheduler import cancel_job, quota_status
@@ -100,6 +101,7 @@ def dashboard(owner):
         "task_groups": [("running", "Выполняются", running), ("queued", "В очереди", waiting),
                         ("finished", "Завершены", finished[:50])],
         "more_finished": len(finished) > 50,
+        "load_rows": load_panel(now),
     }
 
 

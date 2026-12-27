@@ -1781,3 +1781,138 @@
     .connection-row label { grid-column: 1; }
     .connection-row button { grid-row: 1; grid-column: 2; }
 }
+
+.task-load {
+    padding: clamp(1rem, 2.5vw, 1.8rem);
+}
+
+.task-load-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 1.2rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.task-load-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.task-load-swatch {
+    display: inline-block;
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 0.2rem;
+}
+
+.task-load-swatch-model { background: var(--aqua); }
+.task-load-swatch-sandbox { background: #ffab58; }
+.task-load-swatch-task { background: #8fca7a; }
+
+.task-load-note {
+    font-size: 0.85rem;
+}
+
+.task-load-scroll {
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+}
+
+.task-load-day {
+    display: grid;
+    gap: 0.45rem;
+    margin-top: 0.9rem;
+}
+
+.task-load-day-label {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.task-load-grid {
+    display: grid;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    gap: 0.35rem;
+    min-width: 24rem;
+}
+
+.task-load-cell {
+    box-sizing: border-box;
+    aspect-ratio: 1;
+    min-width: 0;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 0.3rem;
+    background: #071012;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.task-load-cell:focus-visible {
+    outline: 2px solid var(--aqua);
+    outline-offset: 2px;
+}
+
+.task-load-cell--future {
+    border: 0;
+    background: transparent;
+    cursor: default;
+}
+
+.task-load-details {
+    display: none;
+}
+
+.task-load-popup {
+    position: fixed;
+    z-index: 20;
+    box-sizing: border-box;
+    width: min(24rem, calc(100vw - 1rem));
+    max-height: 20rem;
+    overflow: auto;
+    padding: 1rem;
+    border: 1px solid var(--edge);
+    border-radius: 0.65rem;
+    background: var(--panel);
+    color: var(--ink);
+    box-shadow: 0 0.75rem 2rem #0008;
+}
+
+.task-load-popup[hidden] {
+    display: none;
+}
+
+.task-load-popup > span {
+    display: block;
+}
+
+.task-load-tooltip-title {
+    color: var(--aqua);
+    font-weight: 700;
+}
+
+.task-load-task {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+.task-load-task strong {
+    display: block;
+}
+
+.task-load-task > span,
+.task-load-users > span {
+    display: block;
+    margin-top: 0.3rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.task-load-users {
+    margin-top: 0.45rem;
+}

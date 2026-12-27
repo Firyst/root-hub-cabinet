@@ -1,0 +1,51 @@
+<section class="cabinet-section task-stack task-load" aria-labelledby="task-load-title" data-task-load>
+    <h2 id="task-load-title">История загрузки GPU</h2>
+    <div class="task-load-legend" aria-label="Обозначения типов задач">
+        <span><span class="task-load-swatch task-load-swatch-model" aria-hidden="true"></span>Модель</span>
+        <span><span class="task-load-swatch task-load-swatch-sandbox" aria-hidden="true"></span>Песочница</span>
+        <span><span class="task-load-swatch task-load-swatch-task" aria-hidden="true"></span>Обычная задача</span>
+    </div>
+    <p class="task-load-note">Каждый квадратик — один час. Верхний ряд — сегодня; будущие часы пока не показаны.</p>
+    <div class="task-load-scroll">
+        {% for row in load_rows %}
+            <div class="task-load-day">
+                <span class="task-load-day-label">
+                    {% if forloop.counter0 == 0 %}Сегодня{% elif forloop.counter0 == 1 %}Вчера{% endif %}
+                    · {{ row.0.start|date:"d.m.Y" }}
+                </span>
+                <div class="task-load-grid">
+                    {% for cell in row %}
+                        {% if cell.visible %}
+                            <button type="button" class="task-load-cell" data-load-cell="{{ cell.index }}"
+                                {% if cell.background %}style="background: {{ cell.background }};"{% endif %}
+                                aria-label="{{ cell.start|date:"d.m.Y, H:i" }}: {% if cell.tasks %}{{ cell.tasks|length }} задач{% else %}нет нагрузки{% endif %}">
+                                <span class="task-load-details" hidden>
+                                    <span class="task-load-tooltip-title">{{ cell.start|date:"d.m.Y, H:i" }}–{{ cell.end|date:"H:i" }}</span>
+                                    {% if cell.tasks %}
+                                        {% for task in cell.tasks %}
+                                            <span class="task-load-task">
+                                                <strong>{{ task.name }}</strong>
+                                                <span>{{ task.owner }} · {{ task.kind_label }}</span>
+                                                {% if task.model_users %}
+                                                    <span class="task-load-users">
+                                                        {% for user in task.model_users %}
+                                                            <span>{{ user.name }} — {{ user.requests }} зап. · {{ user.busy_seconds }} с</span>
+                                                        {% endfor %}
+                                                    </span>
+                                                {% endif %}
+                                            </span>
+                                        {% endfor %}
+                                    {% else %}
+                                        <span>Нет нагрузки</span>
+                                    {% endif %}
+                                </span>
+                            </button>
+                        {% else %}
+                            <span class="task-load-cell task-load-cell--future" aria-hidden="true"></span>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</section>
