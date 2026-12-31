@@ -334,6 +334,13 @@ def set_gpu_power(watts):
     return dict(returncode=result.returncode, stdout=result.stdout, stderr=result.stderr, **status)
 
 
+def _conmon_dead(state):
+    conmon = state.get("ConmonPid")
+    pid = state.get("Pid")
+    return (isinstance(conmon, int) and conmon > 0 and not Path(f"/proc/{conmon}").exists()
+            and (not isinstance(pid, int) or pid <= 0 or not Path(f"/proc/{pid}").exists()))
+
+
 def execute(req):
     action = req["action"]
     if action == "gpu_power":
@@ -375,6 +382,14 @@ def execute(req):
     if action == "inspect" and not result["returncode"]:
         containers = json.loads(result["stdout"])
         container = containers[0]
+        state = container.get("State") or {}
+        if state.get("Status") == "running" and _conmon_dead(state):
+            run("container", "stop", "-t", "1", name)
+            refreshed = run("container", "inspect", name)
+            if not refreshed["returncode"]:
+                result = refreshed
+                containers = json.loads(result["stdout"])
+                container = containers[0]
         labels = container.get("Config", {}).get("Labels") or {}
         if labels.get(GPU_LABEL) and container.get("State", {}).get("Status") in ("exited", "stopped", "dead"):
             wait_for_gpu_result(req["id"])

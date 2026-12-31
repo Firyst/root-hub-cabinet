@@ -49,10 +49,11 @@ class ProtectionError(Exception):
 
 
 def cool(cards, since=None, pci=Path("/sys/bus/pci/devices")):
-    # Admission has no grace period. Running jobs tolerate short excursions.
+    # Admission has no grace period. Running jobs tolerate short excursions and transient SMU read glitches.
     for card in cards:
         prefix = f"Защита GPU {card}"
         sensor = "hwmon"
+        io_key = (card, "io")
         try:
             hw, = (pci / card / "hwmon").glob("hwmon*")
             sensor = "PPT"
@@ -79,7 +80,16 @@ def cool(cards, since=None, pci=Path("/sys/bus/pci/devices")):
                 if now - since.setdefault(key, now) >= HOLD_SECONDS:
                     raise ProtectionError(
                         f"{reason}, не ниже {limit//1000} °C в течение {HOLD_SECONDS} с.")
-        except (OSError, ValueError) as error:
+            if since is not None:
+                since.pop(io_key, None)
+        except OSError as error:
+            if since is not None:
+                now = time.monotonic()
+                if now - since.setdefault(io_key, now) < HOLD_SECONDS:
+                    continue
+            raise ProtectionError(
+                f"{prefix} — недостоверные показания {sensor}.") from error
+        except ValueError as error:
             raise ProtectionError(
                 f"{prefix} — недостоверные показания {sensor}.") from error
 
@@ -88,8 +98,11 @@ def report_stop(uid, error):
     print(str(error), file=sys.stderr, flush=True)
     # Only the unprivileged monitor writes here, outside all container mounts.
     path = Path(os.environ["XDG_RUNTIME_DIR"]) / ("rh-stop-" + uid)
-    with path.open("x", encoding="utf-8") as out:
-        out.write(str(error))
+    try:
+        with path.open("x", encoding="utf-8") as out:
+            out.write(str(error))
+    except FileExistsError:
+        pass
 
 
 def report_exit(uid):
@@ -178,12 +191,25 @@ def watch(uid, cards):
     cool(cards)
     # Otherwise rootless Podman can migrate into a user scope outside DevicePolicy.
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/dev/null"
-    proc = subprocess.Popen(["/usr/bin/podman", "--cgroup-manager=cgroupfs", "start", "--attach", "root-hub-task-" + uid],
+    name = "root-hub-task-" + uid
+    proc = subprocess.Popen(["/usr/bin/podman", "--cgroup-manager=cgroupfs", "start", "--attach", name],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     since = {}
-    while proc.poll() is None:
-        cool(cards, since)
-        time.sleep(0.5)
+    try:
+        while proc.poll() is None:
+            cool(cards, since)
+            time.sleep(0.5)
+    except ProtectionError as error:
+        report_stop(uid, error)
+        # Stop via Podman before exiting so conmon records the container exit
+        # instead of being SIGKILLed by systemd KillMode=control-group.
+        try:
+            subprocess.run(["/usr/bin/podman", "--cgroup-manager=cgroupfs", "stop", "-t", "1", name],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            proc.wait(timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        raise
 
 
 if __name__ == "__main__":

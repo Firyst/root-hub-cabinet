@@ -355,3 +355,48 @@ class ThermalTests(TestCase):
             for bad in (40, 155, 210, True):
                 with self.assertRaises(ValueError):
                     runtime.execute(dict(action="set_gpu_power", watts=bad))
+
+    def test_transient_smu_read_error_uses_hold_window_during_monitoring(self):
+        temp = self.root / CARDS[0] / "hwmon/hwmon0/temp1_input"
+        orig = Path.read_text
+        fail = {"on": True}
+
+        def flaky(path, *args, **kwargs):
+            if fail["on"] and path == temp:
+                raise OSError("SMU busy")
+            return orig(path, *args, **kwargs)
+
+        with patch.object(Path, "read_text", flaky):
+            # Admission still fails immediately.
+            with self.assertRaisesRegex(self.guard.ProtectionError, "недостоверные показания ядро"):
+                self.guard.cool(CARDS, pci=self.root)
+            # Running job tolerates transient glitches under HOLD_SECONDS.
+            with patch.object(self.guard.time, "monotonic", return_value=10.0):
+                self.guard.cool(CARDS, self.since, self.root)
+            with patch.object(self.guard.time, "monotonic", return_value=12.5):
+                self.guard.cool(CARDS, self.since, self.root)
+            # Successful read resets the glitch timer.
+            fail["on"] = False
+            with patch.object(self.guard.time, "monotonic", return_value=12.8):
+                self.guard.cool(CARDS, self.since, self.root)
+            fail["on"] = True
+            with patch.object(self.guard.time, "monotonic", return_value=14.0):
+                self.guard.cool(CARDS, self.since, self.root)
+            with patch.object(self.guard.time, "monotonic", return_value=17.0):
+                with self.assertRaisesRegex(self.guard.ProtectionError, "недостоверные показания ядро"):
+                    self.guard.cool(CARDS, self.since, self.root)
+
+    def test_inspect_reconciles_container_when_conmon_is_dead(self):
+        import json
+        uid = str(uuid4())
+        ghost = [{"State": {"Status": "running", "Pid": 999998, "ConmonPid": 999999}, "Config": {"Labels": {}}}]
+        exited = [{"State": {"Status": "exited", "Pid": 0, "ExitCode": -1}, "Config": {"Labels": {}}}]
+        with patch.object(runtime, "_conmon_dead", return_value=True), \
+                patch.object(runtime, "run", side_effect=[
+                    dict(returncode=0, stdout=json.dumps(ghost)),
+                    dict(returncode=125, stdout="", stderr="conmon exited prematurely"),
+                    dict(returncode=0, stdout=json.dumps(exited)),
+                ]) as run:
+            reply = runtime.execute(dict(action="inspect", id=uid))
+        self.assertEqual(json.loads(reply["stdout"])[0]["State"]["Status"], "exited")
+        self.assertEqual(run.call_args_list[1].args, ("container", "stop", "-t", "1", runtime.PREFIX + uid))
